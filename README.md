@@ -341,3 +341,125 @@ All validation checks passed, and the final dataset contained 2,400 rows and 17 
 The cleaned dataset was saved as data/clean/subscribers.csv.
 
 All subscriber cleaning reference checkpoints matched exactly. The original subscriber CSV was kept unchanged.
+
+### A4. Recharge Data Cleaning
+
+Once the subscriber dataset was cleaned, I moved on to the recharge records. Having a clean subscriber table made it easier to identify recharge transactions that did not belong to a valid subscriber.
+
+The cleaning script is available in `scripts/clean_recharges.py`.
+
+To run the script:
+
+```powershell
+python scripts/clean_recharges.py
+```
+
+#### Removing Duplicate Records
+
+The raw recharge dataset contained 13,055 rows. During the audit, I identified 60 exact duplicate records.
+
+I removed these duplicates before performing the remaining cleaning operations. This reduced the dataset to 12,995 rows.
+
+Removing duplicates is important because counting the same transaction more than once would overstate the company's revenue.
+
+#### Removing Unknown Subscriber Records
+
+I compared the subscriber IDs in the recharge table with those in the cleaned subscriber table.
+
+There were 10 recharge records whose subscriber IDs did not exist in the subscriber dataset. I removed these records because they could not be connected to a valid subscriber.
+
+After removing duplicates and unknown subscriber records, 12,985 recharge records remained.
+
+#### Standardising Recharge Status
+
+The raw status column contained six different spellings because of inconsistent capitalisation.
+
+I converted all status values to lowercase. This corrected 5,099 entries and reduced the column to three standard categories.
+
+| Recharge status | Count |
+|---|---:|
+| success | 11442 |
+| failed | 1422 |
+| pending | 121 |
+| Total | 12985 |
+
+Keeping the status values consistent makes it easier to filter successful transactions when calculating revenue.
+
+#### Correcting Recharge Amounts
+
+During the raw data audit, I found 366 recharge amounts stored as text instead of numbers.
+
+After removing duplicate records and unknown subscriber records, 364 non-numeric amounts remained.
+
+I first attempted to convert the amount_inr column into numeric values using pandas. Wherever the conversion failed, I used the corresponding subscriber's monthly_recharge_inr value from the cleaned subscriber table.
+
+For example, a text entry such as INR 498 was rebuilt using the monthly recharge amount recorded for that subscriber.
+
+This approach follows the cleaning rule specified in the project brief. It corrects malformed values using existing subscriber information rather than estimating missing values using an average.
+
+A total of 364 recharge amounts were rebuilt. No missing recharge amounts remained after cleaning.
+
+#### Converting Recharge Dates
+
+The recharge_date column was originally stored as text.
+
+I converted all 12,985 recharge dates into datetime values and saved them in YYYY-MM-DD format. No missing or invalid dates were found.
+
+This conversion will help when calculating recharge recency, arranging transactions in chronological order and performing running-total calculations in SQL.
+
+#### Successful Recharge Revenue
+
+I calculated revenue using only transactions whose status was success. Failed and pending transactions were excluded because they do not represent confirmed revenue.
+
+| Metric | Result |
+|---|---:|
+| Successful recharge transactions | 11442 |
+| Total successful recharge revenue (INR) | 6457573.00 |
+
+The total successful recharge amount was INR 6,457,573, which matched the reference value exactly.
+
+#### Cleaning Summary
+
+| Cleaning operation | Records affected |
+|---|---:|
+| Duplicate rows removed | 60 |
+| Unknown subscriber records removed | 10 |
+| Status values standardised | 5099 |
+| Non-numeric amounts rebuilt | 364 |
+| Recharge dates parsed | 12985 |
+| Originally missing values imputed | 0 |
+
+#### Reference Checkpoint Verification
+
+| Checkpoint | Expected | Actual |
+|---|---:|---:|
+| Cleaned recharge records | 12985 | 12985 |
+| Amounts rebuilt | 364 | 364 |
+| Successful recharges | 11442 | 11442 |
+| Failed recharges | 1422 | 1422 |
+| Pending recharges | 121 | 121 |
+| Successful recharge revenue (INR) | 6457573 | 6457573 |
+
+All recharge cleaning reference checkpoints matched exactly.
+
+#### Final Validation
+
+After completing the cleaning operations, I checked that every recharge ID was unique, all subscriber IDs existed in the cleaned subscriber table, no duplicate rows remained and the status column contained only the three accepted categories.
+
+I also checked that all recharge amounts were numeric and all recharge dates were valid.
+
+The final recharge dataset contains 12,985 rows and six columns.
+
+The plans table did not require any cleaning, so I copied it without modifying its contents.
+
+The following cleaned files are now available:
+
+- `data/clean/subscribers.csv`
+- `data/clean/recharges.csv`
+- `data/clean/plans.csv`
+
+The original raw files were kept unchanged.
+
+No originally missing values were imputed in Part A. Subscriber feature imputation will be performed inside the Part B machine learning pipeline using training data only to avoid data leakage.
+
+The three cleaned tables are now ready to be stored in SQLite for further analysis.
