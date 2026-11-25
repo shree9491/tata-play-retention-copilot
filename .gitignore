@@ -1,0 +1,29 @@
+# Virtual environments
+.venv/
+venv/
+
+# Secrets
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+
+# VS Code settings
+.vscode/
+
+# Generated databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Trained model binaries
+*.joblib
+*.pkl
+
+# Vector database
+chroma_db/
+
+# Operating system files
+.DS_Store
+Thumbs.db
