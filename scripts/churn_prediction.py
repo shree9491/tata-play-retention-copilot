@@ -6,7 +6,15 @@ from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score
+)
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
 
 from churn_features import (
     build_modelling_table,
@@ -390,8 +398,114 @@ def verify_preprocessing(modelling, train, validation):
     print("\nPreprocessing verification completed.")
 
 
+def run_model_comparison(train, validation):
+    """Compare baseline models and investigate decision tree overfitting."""
 
+    print("\n" + "=" * 65)
+    print("PART B4 - BASELINE, SIMPLE MODELS AND OVERFITTING")
+    print("=" * 65)
 
+    X_train = train[FEATURES]
+    y_train = train[TARGET]
+    X_validation = validation[FEATURES]
+    y_validation = validation[TARGET]
+
+    assert not set(FEATURES).intersection(LEAKAGE_COLUMNS)
+
+    # Majority-class baseline: always predict retention.
+    baseline_train = np.zeros(len(y_train), dtype=int)
+    baseline_validation = np.zeros(len(y_validation), dtype=int)
+
+    comparison_rows = [{
+        "model": "Majority baseline",
+        "train_accuracy": accuracy_score(y_train, baseline_train),
+        "validation_accuracy": accuracy_score(y_validation, baseline_validation),
+        "validation_precision": precision_score(y_validation, baseline_validation, zero_division=0),
+        "validation_recall": recall_score(y_validation, baseline_validation, zero_division=0),
+        "validation_f1": f1_score(y_validation, baseline_validation, zero_division=0)
+    }]
+
+    # Each model gets a fresh preprocessing pipeline fitted only on training rows.
+    models = [
+        ("Logistic Regression", LogisticRegression(max_iter=1000)),
+        ("Decision Tree", DecisionTreeClassifier(random_state=RANDOM_STATE)),
+        ("Random Forest", RandomForestClassifier(n_estimators=100, random_state=RANDOM_STATE))
+    ]
+
+    for name, model in models:
+        pipeline = build_model_pipeline(model)
+        pipeline.fit(X_train, y_train)
+        train_predictions = pipeline.predict(X_train)
+        validation_predictions = pipeline.predict(X_validation)
+
+        comparison_rows.append({
+            "model": name,
+            "train_accuracy": accuracy_score(y_train, train_predictions),
+            "validation_accuracy": accuracy_score(y_validation, validation_predictions),
+            "validation_precision": precision_score(y_validation, validation_predictions, zero_division=0),
+            "validation_recall": recall_score(y_validation, validation_predictions, zero_division=0),
+            "validation_f1": f1_score(y_validation, validation_predictions, zero_division=0)
+        })
+
+    for number, result in enumerate(comparison_rows, start=1):
+        print(f"\n{number}. {result['model'].upper()}")
+        print(f"Training accuracy: {result['train_accuracy']:.3f}")
+        print(f"Validation accuracy: {result['validation_accuracy']:.3f}")
+        print(f"Validation precision: {result['validation_precision']:.3f}")
+        print(f"Validation recall: {result['validation_recall']:.3f}")
+        print(f"Validation churn F1: {result['validation_f1']:.3f}")
+
+    comparison = pd.DataFrame(comparison_rows)
+    print("\nMODEL COMPARISON")
+    print(comparison.to_string(index=False, float_format=lambda value: f"{value:.3f}"))
+
+    # Investigate how tree complexity affects generalisation.
+    print("\n5. DECISION TREE DEPTH SWEEP")
+    depth_results = []
+
+    for depth in range(1, 11):
+        pipeline = build_model_pipeline(
+            DecisionTreeClassifier(max_depth=depth, random_state=RANDOM_STATE)
+        )
+        pipeline.fit(X_train, y_train)
+        train_predictions = pipeline.predict(X_train)
+        validation_predictions = pipeline.predict(X_validation)
+
+        train_accuracy = accuracy_score(y_train, train_predictions)
+        validation_accuracy = accuracy_score(y_validation, validation_predictions)
+        validation_f1 = f1_score(y_validation, validation_predictions, zero_division=0)
+
+        depth_results.append({
+            "max_depth": depth,
+            "train_accuracy": train_accuracy,
+            "validation_accuracy": validation_accuracy,
+            "validation_f1": validation_f1,
+            "accuracy_gap": train_accuracy - validation_accuracy
+        })
+
+    depth_table = pd.DataFrame(depth_results)
+    print(depth_table.to_string(index=False, float_format=lambda value: f"{value:.3f}"))
+
+    # Use validation F1, not training accuracy, to identify the best depth.
+    # If F1 is tied, idxmax selects the first (shallower) depth.
+    best = depth_table.loc[depth_table["validation_f1"].idxmax()]
+    print("\nBEST DECISION TREE DEPTH")
+    print(f"Best max_depth: {int(best['max_depth'])}")
+    print(f"Best validation F1: {best['validation_f1']:.3f}")
+
+    print("\nOVERFITTING VERIFICATION")
+    print(f"Depth 1 training accuracy: {depth_table.iloc[0]['train_accuracy']:.3f}")
+    print(f"Depth 10 training accuracy: {depth_table.iloc[-1]['train_accuracy']:.3f}")
+    print(f"Depth 10 validation F1: {depth_table.iloc[-1]['validation_f1']:.3f}")
+
+    assert depth_table["max_depth"].tolist() == list(range(1, 11))
+    print("\nAll models used legitimate features only.")
+    print("All model pipelines were fitted on training rows.")
+    print("Model comparisons used validation rows only.")
+    print("The test set was not used.")
+    print("\nModel comparison and depth sweep completed.")
+
+    return comparison, depth_table
 
 
 def main():
@@ -420,6 +534,9 @@ def main():
         train,
         validation
     )
+
+    # B4 - Baseline models and overfitting
+    run_model_comparison(train, validation)
 
 
 if __name__ == "__main__":

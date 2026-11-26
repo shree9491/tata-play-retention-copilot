@@ -1586,3 +1586,207 @@ The learned median age, training tenure mean and full-data tenure mean matched t
 The original cleaned datasets were kept unchanged, and no preprocessing statistics were learned from validation or test rows.
 
 The next step is to compare baseline and machine learning models and examine how increasing model complexity affects overfitting.
+
+
+
+### B4. Baseline Models, Simple Models and Overfitting
+
+After verifying the preprocessing pipeline, I compared several classification models to understand how well they predict subscriber churn and how model complexity affects performance.
+
+The implementation is available in `scripts/churn_prediction.py`.
+
+All machine learning models used the 16 legitimate input features identified in B2 and the preprocessing strategy implemented in B3.
+
+The two leakage columns were excluded from every model in this task.
+
+#### B4(a). Majority-Class Baseline
+
+Before training machine learning models, I created a simple baseline that predicts every subscriber as retained, meaning that every prediction is assigned the value 0.
+
+This baseline helps establish whether a machine learning model provides useful improvement over making the same prediction for every subscriber.
+
+| Metric | Actual result |
+|---|---:|
+| Training accuracy | 0.786 |
+| Validation accuracy | 0.785 |
+| Validation precision | 0.000 |
+| Validation recall | 0.000 |
+| Validation churn F1 | 0.000 |
+
+Although the baseline achieved 78.5% validation accuracy, it failed to identify any of the 103 churned subscribers in the validation dataset.
+
+This shows why accuracy alone is not sufficient for evaluating a churn prediction model, especially when the retained class is much larger than the churned class.
+
+#### B4(b). Logistic Regression
+
+I trained a LogisticRegression model with max_iter=1000 using a Pipeline that combines preprocessing and classification.
+
+The model was fitted on the 1,440 training subscribers and evaluated on the 480 validation subscribers.
+
+| Metric | Reference | Actual |
+|---|---:|---:|
+| Validation accuracy | 0.833 | 0.833 |
+| Validation precision | 0.646 | 0.646 |
+| Validation recall | 0.495 | 0.495 |
+| Validation churn F1 | 0.560 | 0.560 |
+
+The training accuracy was 0.833.
+
+All four validation metrics matched the reference values exactly.
+
+Logistic Regression correctly identifies approximately 49.5% of the actual churners at its default classification threshold. Its precision of 0.646 means that approximately 64.6% of subscribers predicted to churn actually churned.
+
+The model provides a substantial improvement over the majority-class baseline and also offers a relatively straightforward way to interpret the relationship between subscriber features and churn risk.
+
+#### B4(c). Decision Tree and Random Forest
+
+I trained two additional classifiers to examine whether more complex models could improve churn prediction.
+
+The DecisionTreeClassifier used random_state=42 without restricting the maximum tree depth.
+
+The RandomForestClassifier used 100 trees and random_state=42, with the remaining parameters left at their default values.
+
+Both classifiers were trained using the same preprocessing pipeline and legitimate feature set.
+
+| Metric | Decision Tree | Random Forest |
+|---|---:|---:|
+| Training accuracy | 1.000 | 1.000 |
+| Validation accuracy | 0.750 | 0.823 |
+| Validation precision | 0.429 | 0.625 |
+| Validation recall | 0.495 | 0.437 |
+| Validation churn F1 | 0.459 | 0.514 |
+
+Both models achieved perfect training accuracy but performed less effectively on the validation dataset.
+
+The Random Forest achieved better validation accuracy and F1 than the unrestricted Decision Tree, indicating that combining multiple trees improved generalisation in this experiment.
+
+However, neither model achieved a higher validation F1 than Logistic Regression at the default classification threshold.
+
+#### Overall Model Comparison
+
+| Model | Training accuracy | Validation accuracy | Validation precision | Validation recall | Validation F1 |
+|---|---:|---:|---:|---:|---:|
+| Majority baseline | 0.786 | 0.785 | 0.000 | 0.000 | 0.000 |
+| Logistic Regression | 0.833 | 0.833 | 0.646 | 0.495 | 0.560 |
+| Decision Tree | 1.000 | 0.750 | 0.429 | 0.495 | 0.459 |
+| Random Forest | 1.000 | 0.823 | 0.625 | 0.437 | 0.514 |
+
+Logistic Regression achieved the highest validation F1 of 0.560 among the four models.
+
+The unrestricted Decision Tree had the largest training-validation accuracy gap, while Logistic Regression achieved the same training and validation accuracy when rounded to three decimal places.
+
+These results show that increasing model complexity does not automatically lead to better performance on unseen data
+
+
+
+0.908
+
+0.777
+
+0.488
+
+0.131
+
+8
+
+0.924
+
+0.752
+
+0.489
+
+0.172
+
+9
+
+0.944
+
+0.758
+
+0.468
+
+0.185
+
+10
+
+0.957
+
+0.746
+
+0.440
+
+0.211
+
+The accuracy gap was calculated using the unrounded training and validation accuracy values before displaying the results to three decimal places.
+
+Best Decision Tree Depth
+
+I selected the best depth based on the highest validation churn F1 rather than the highest training accuracy.
+
+Checkpoint
+
+Reference
+
+Actual
+
+Depth 1 training accuracy
+
+0.815
+
+0.815
+
+Depth 10 training accuracy
+
+0.957
+
+0.957
+
+Best maximum depth
+
+5–7
+
+6
+
+Best validation F1
+
+Approximately 0.545
+
+0.545
+
+Depth 10 validation F1
+
+Approximately 0.440
+
+0.440
+
+The best maximum depth was 6, with a validation F1 of 0.545, training accuracy of 0.883 and validation accuracy of 0.798.
+
+All depth sweep checkpoints matched the accepted reference values.
+
+Explanation of Overfitting
+
+As the maximum tree depth increased from 1 to 10, training accuracy increased from 0.815 to 0.957, but validation F1 peaked at depth 6 before falling to 0.440 at depth 10, showing that the deeper trees were increasingly fitting training-specific patterns.
+
+Because a decision tree greedily selects splits that improve its performance on training data, allowing too many levels can create overly specific rules that do not generalise well to unseen subscribers, resulting in a widening training-validation accuracy gap.
+
+Preventing Data Leakage During Model Comparison
+
+All machine learning classifiers were fitted using a Pipeline containing the preprocessing steps defined in B3.
+
+The imputer, scaler and encoder learned their statistics from training rows only.
+
+Validation rows were transformed using the fitted preprocessing steps without refitting.
+
+The validation dataset was used to compare model performance and select the best Decision Tree depth.
+
+The test dataset was not used for model fitting, threshold selection or evaluation during this task.
+
+B4 Conclusion
+
+The majority-class baseline demonstrated that a high accuracy score can be misleading when a model fails to identify any churned subscribers.
+
+Logistic Regression achieved the highest validation F1 among the four untuned models, while the unrestricted Decision Tree and Random Forest achieved perfect training accuracy but lower validation F1 scores.
+
+The Decision Tree depth sweep identified depth 6 as the best depth and demonstrated how excessive model complexity can lead to overfitting.
+
+The next step is to perform stratified cross-validation and hyperparameter tuning for Logistic Regression and Random Forest using the training dataset only.
