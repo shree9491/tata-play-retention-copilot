@@ -1694,3 +1694,481 @@ The model identified 74 of the 103 actual churners in the test dataset and achie
 Its estimated test business cost was INR 54,900, representing a reduction of INR 68,700 compared with the no-action baseline.
 
 The next step is to interpret the tuned models, save the selected pipeline and generate the required subscriber-level prediction scores.
+
+### B7. Explain, Persist and Score
+
+After selecting Random Forest with a classification threshold of 0.30 in B6, I examined the fitted models to understand which subscriber features contributed to churn prediction.
+
+I then saved the selected pipeline and generated subscriber-level churn probabilities for the held-out test dataset.
+
+The implementation is available in `scripts/churn_prediction.py`.
+
+#### B7(a). Random Forest Feature Importance
+
+I retrieved the transformed feature names from the fitted preprocessor using `get_feature_names_out()` and extracted the importance values from the tuned Random Forest classifier using `feature_importances_`.
+
+The importance values were sorted in descending order to identify the five most influential features.
+
+| Rank | Transformed feature | Importance | Business interpretation |
+|---:|---|---:|---|
+| 1 | num__support_calls_90d | 0.196122 | Recent support interactions provide a strong signal for identifying subscribers who may require retention assistance. |
+| 2 | num__recency_days | 0.090646 | The time since the last successful recharge helps identify changes in subscriber payment activity. |
+| 3 | num__tenure_months | 0.081846 | The length of the subscriber relationship helps distinguish different patterns of churn risk. |
+| 4 | num__n_success_6m | 0.078591 | Successful recharge frequency provides information about subscription continuity and payment behaviour. |
+| 5 | num__hd_hours_per_week | 0.066802 | HD viewing activity provides information about subscriber engagement with the television service. |
+
+The five most important features accounted for approximately 51.40% of the total feature importance.
+
+Support calls during the previous 90 days were the most influential feature, followed by recharge recency and subscriber tenure.
+
+These results suggest that customer support activity, payment behaviour and viewing engagement are useful signals for identifying subscribers at risk of churn.
+
+Random Forest feature importance measures the contribution of a feature to impurity reduction across the trees. It does not indicate the direction of the relationship or establish causation.
+
+#### Feature Importance Reference Verification
+
+| Feature | Approximate reference | Actual |
+|---|---:|---:|
+| support_calls_90d | 0.20 | 0.196122 |
+| recency_days | 0.09 | 0.090646 |
+| tenure_months | 0.08 | 0.081846 |
+
+The three leading features and their importance values were consistent with the reference checkpoints.
+
+#### B7(b). Logistic Regression Coefficient Interpretation
+
+Although Random Forest was selected as the final model, I also examined the tuned Logistic Regression model to understand the direction of the relationship between subscriber features and predicted churn odds.
+
+I retrieved the coefficients using `coef_` and matched them to the transformed feature names from the fitted Logistic Regression preprocessor.
+
+#### Complete Logistic Regression Coefficients
+
+| Transformed feature | Coefficient |
+|---|---:|
+| num__tenure_months | -0.511159 |
+| num__age | +0.026720 |
+| num__add_on_count | -0.017000 |
+| num__monthly_recharge_inr | -0.222693 |
+| num__hours_watched_per_week | -0.043057 |
+| num__hd_hours_per_week | -0.083342 |
+| num__sports_hours_per_week | -0.058430 |
+| num__channels_watched | -0.044140 |
+| num__support_calls_90d | +1.074682 |
+| num__n_success_6m | -0.218256 |
+| num__n_failed_6m | +0.211074 |
+| num__recency_days | +0.272692 |
+| cat__city_Bengaluru | -0.059435 |
+| cat__city_Chennai | +0.065485 |
+| cat__city_Delhi | -0.267263 |
+| cat__city_Hyderabad | +0.084515 |
+| cat__city_Kolkata | -0.567716 |
+| cat__city_Mumbai | -0.291546 |
+| cat__city_Pune | +0.001232 |
+| cat__plan_id_P01 | -0.290079 |
+| cat__plan_id_P02 | -0.150812 |
+| cat__plan_id_P03 | -0.017263 |
+| cat__plan_id_P04 | -0.210561 |
+| cat__plan_id_P05 | -0.065260 |
+| cat__plan_id_P06 | -0.300753 |
+| cat__payment_mode_Card | +0.047313 |
+| cat__payment_mode_Cash | -0.204300 |
+| cat__payment_mode_NetBanking | -0.527773 |
+| cat__payment_mode_UPI | -0.349967 |
+| cat__auto_renew_No | +0.288989 |
+| cat__auto_renew_Yes | -1.323716 |
+
+#### Three Business-Relevant Coefficient Signs
+
+| Feature | Reference | Actual | Business interpretation |
+|---|---:|---:|---|
+| support_calls_90d | +1.07 | +1.074682 | Subscribers with more support calls have higher predicted churn odds, suggesting that repeated support interactions can be a useful retention signal. |
+| tenure_months | -0.51 | -0.511159 | Subscribers with longer tenure have lower predicted churn odds, suggesting that newer subscribers may require additional retention attention. |
+| n_failed_6m | +0.21 | +0.211074 | Subscribers with more failed recharge transactions have higher predicted churn odds, suggesting that payment difficulties may help identify at-risk subscribers. |
+
+The numeric features were standardised before fitting Logistic Regression. Therefore, each numeric coefficient describes the change in predicted log-odds associated with a one-standard-deviation increase in that feature, holding other model features constant.
+
+All three required coefficient signs and approximate magnitudes matched the reference checkpoints.
+
+These coefficients describe associations learned by the model and should not be interpreted as evidence that the features directly cause churn.
+
+#### B7(c). Persisting the Selected Model
+
+I saved the fitted Random Forest pipeline using `joblib.dump()`.
+
+The pipeline was saved at:
+
+`outputs/churn_model.joblib`
+
+I saved the complete fitted pipeline rather than saving only the Random Forest classifier. This ensures that the numeric imputer, scaler, categorical imputer and one-hot encoder remain connected to the trained model.
+
+No additional model fitting was performed during persistence.
+
+#### Final Model Configuration
+
+| Parameter | Selected value |
+|---|---|
+| Model | Random Forest |
+| n_estimators | 100 |
+| max_depth | 8 |
+| max_features | 5 |
+| random_state | 42 |
+| Classification threshold | 0.30 |
+| Positive class | 1 |
+| Selection criterion | Minimum validation business cost |
+| Prediction snapshot | 2026-03-31 |
+
+#### Threshold Metadata
+
+I also saved the classification threshold and supporting model information in:
+
+`outputs/churn_threshold.json`
+
+The metadata contains the selected model name, threshold, positive class, decision rule, prediction snapshot date, selection criterion and ordered list of the 16 legitimate input features.
+
+The decision rule is:
+
+`churn_probability >= threshold`
+
+The threshold is stored separately because the classifier's standard predict method does not automatically apply the business-optimised threshold selected in B6.
+
+This metadata allows downstream components to use the same classification rule without manually selecting a new threshold.
+
+#### Reload Verification
+
+After saving the pipeline, I loaded it again using `joblib.load()`.
+
+I generated churn probabilities for the same held-out test subscribers using the reloaded pipeline and compared them with the probabilities generated before saving.
+
+I also compared the classification predictions obtained by applying the locked threshold of 0.30.
+
+| Verification check | Actual result |
+|---|---|
+| Identical test probabilities after reload | Pass |
+| Identical threshold-based predictions after reload | Pass |
+| Maximum absolute probability difference | 0.000000000000 |
+
+The verification confirmed that saving and reloading the pipeline did not change its predicted probabilities or threshold-based classification decisions.
+
+#### B7(d). Generating Subscriber-Level Test Scores
+
+I generated the required subscriber-level prediction file using the selected Random Forest pipeline.
+
+The file was saved at:
+
+`outputs/test_scores.csv`
+
+The file contains the following three columns:
+
+| Column | Description |
+|---|---|
+| subscriber_id | Unique identifier of the test subscriber |
+| churn_probability | Predicted probability of subscriber churn |
+| churned | Actual churn outcome, where 1 represents churn and 0 represents retention |
+
+The actual churn outcome is included only for evaluation and was not supplied as a prediction feature.
+
+#### First Five Test Score Records
+
+| subscriber_id | churn_probability churned
+
+TP02319
+
+0.05371721124758601
+
+0
+
+TP00393
+
+0.12100472361522055
+
+0
+
+TP01980
+
+0.13722294286172823
+
+0
+
+TP00432
+
+0.08079002452724947
+
+0
+
+TP01395
+
+0.22768244937503318
+
+0
+
+The full probability values were retained in the CSV file instead of rounding them to three decimal places.
+
+Test Score File Verification
+
+Checkpoint
+
+Expected
+
+Actual
+
+Number of test records
+
+480
+
+480
+
+Number of columns
+
+3
+
+3
+
+Unique subscriber IDs
+
+480
+
+480
+
+Missing values
+
+0
+
+0
+
+Actual churners
+
+103
+
+103
+
+Retention alerts at threshold 0.30
+
+141
+
+141
+
+All score-file verification checks passed.
+
+The 141 retention alerts are consistent with the selected model's B6 confusion matrix, which contains 74 true positives and 67 false positives.
+
+Generated Output Files
+
+File
+
+Purpose
+
+outputs/churn_model.joblib
+
+Complete fitted preprocessing and Random Forest pipeline
+
+outputs/churn_threshold.json
+
+Selected threshold and model metadata
+
+outputs/test_scores.csv
+
+Held-out subscriber churn probabilities and actual outcomes
+
+The binary joblib file is excluded from Git to comply with the text-only repository requirement.
+
+It can be recreated locally by running python scripts/churn_prediction.py after completing the data generation and cleaning steps.
+
+The CSV and JSON outputs are text-based files.
+
+Final Leakage Prevention Confirmation
+
+The subscriber dataset was divided into training, validation and test sets before any statistical preprocessing was performed.
+
+The imputer, scaler and encoder learned their statistics from training rows only. During cross-validation, preprocessing was fitted separately inside each training fold.
+
+Model hyperparameters were selected using training-only cross-validation.
+
+The classification thresholds and final model were selected using the external validation dataset.
+
+No imputer, scaler, encoder, model parameter or classification threshold was fitted or selected using test rows.
+
+The test dataset was used only for final evaluation, prediction generation and persistence verification.
+
+The original model selection was preserved after examining the test results.
+
+B7 Conclusion
+
+I successfully interpreted the tuned Random Forest and Logistic Regression models, saved the selected Random Forest pipeline and verified that its predictions remained identical after reloading.
+
+I also generated 480 subscriber-level test prediction records and confirmed that the file contained the required columns, unique subscriber IDs and no missing values.
+
+The selected model and its classification threshold are now available for use in the remaining parts of the project.
+
+Part B - Final Checkpoint Summary
+
+Task
+
+Description
+
+Result
+
+B1
+
+Problem framing and business costs
+
+Passed
+
+B2
+
+Feature engineering, splitting and leakage detection
+
+Passed
+
+B3
+
+Preprocessing without leakage
+
+Passed
+
+B4
+
+Baseline models and overfitting
+
+Passed
+
+B5
+
+Cross-validation and hyperparameter tuning
+
+Passed
+
+B6
+
+Business cost and threshold selection
+
+Passed
+
+B7
+
+Model explanation, persistence and scoring
+
+Passed
+
+Part B - Final Model Performance
+
+Metric
+
+Final result
+
+Model
+
+Random Forest
+
+Number of trees
+
+100
+
+Maximum depth
+
+8
+
+Maximum features
+
+5
+
+Classification threshold
+
+0.30
+
+Training subscribers
+
+1440
+
+Validation subscribers
+
+480
+
+Test subscribers
+
+480
+
+Legitimate input features
+
+16
+
+Transformed features
+
+31
+
+Mean CV F1
+
+0.439
+
+CV standard deviation
+
+0.061
+
+Validation accuracy
+
+0.800
+
+Validation F1
+
+0.613
+
+Validation business cost (INR)
+
+53100
+
+Test accuracy
+
+0.800
+
+Test precision
+
+0.525
+
+Test recall
+
+0.718
+
+Test F1
+
+0.607
+
+Test business cost (INR)
+
+54900
+
+No-action baseline cost (INR)
+
+123600
+
+Offer-everyone baseline cost (INR)
+
+113100
+
+Estimated savings against no action (INR)
+
+68700
+
+Estimated cost reduction
+
+55.58%
+
+Test score records generated
+
+480
+
+Part B Conclusion
+
+Part B helped me understand the importance of building machine learning models that can generalise to unseen data rather than simply achieving high training accuracy.
+
+The leakage experiment demonstrated how future information could produce misleadingly high evaluation scores. The preprocessing pipeline and stratified data splitting ensured that legitimate model training and evaluation remained separate.
+
+Although Logistic Regression performed better during cross-validation, Random Forest achieved the lower business cost on the validation dataset after threshold optimisation and was therefore selected as the final retention model.
+
+The selected model identified 74 of the 103 actual churners in the held-out test dataset and achieved a test F1 of 0.607.
+
+Under the project's assumed misclassification costs, it reduced the estimated retention business cost by INR 68,700, equivalent to a 55.58% reduction compared with taking no action.
+
+All mandatory model performance criteria were satisfied.
+
+The fitted pipeline, classification threshold and subscriber-level test scores provide the foundation for customer segmentation, revenue-at-risk calculations and the subscriber support copilot in the remaining parts of the project.
+
+
