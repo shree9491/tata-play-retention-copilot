@@ -57,7 +57,8 @@ python scripts/clean_subscribers.py
 python scripts/clean_recharges.py
 python scripts/build_database.py
 python scripts/run_queries.py
-
+python scripts/churn_features.py
+python scripts/churn_prediction.py
 
 
 
@@ -1065,3 +1066,357 @@ The total cost will be calculated as:
 Missing an actual churner is four times more expensive than making an unnecessary retention offer.
 
 For this reason, I will evaluate the models using precision, recall, F1-score and business cost rather than relying only on accuracy. The alert threshold will be selected using validation data to minimise the specified business cost.
+
+
+
+### B2. Modelling Table, Data Splitting and Leakage Detection
+
+After framing the business problem, I prepared the modelling dataset using the cleaned subscriber and recharge files produced in Part A.
+
+The feature engineering and data splitting code is available in `scripts/churn_features.py`, while the leakage experiment is implemented in `scripts/churn_prediction.py`.
+
+#### B2(a). Recharge Feature Engineering
+
+The prediction snapshot date is 31 March 2026. I used recharge transactions from 1 October 2025 to 31 March 2026 so that the model only uses recharge information available before the prediction period.
+
+I created three additional features by grouping recharge transactions using subscriber_id and mapping the calculated values back to the subscriber dataset.
+
+| Feature | Description |
+|---|---|
+| n_success_6m | Number of successful recharges during the six-month observation period. |
+| n_failed_6m | Number of failed recharges during the six-month observation period. |
+| recency_days | Number of days between the last successful recharge and 31 March 2026. |
+
+Pending transactions were excluded from both the successful and failed recharge counts.
+
+Subscribers without matching successful or failed transactions were assigned zero for the corresponding count. This represents the actual absence of transactions rather than statistical imputation.
+
+For subscribers without any successful recharge, recency_days was left missing because there was no valid last successful recharge date.
+
+#### Feature Engineering Results
+
+| Checkpoint | Expected | Actual |
+|---|---:|---:|
+| Subscriber records | 2400 | 2400 |
+| Modelling table columns | 20 | 20 |
+| Unique subscriber IDs
+
+2400
+
+2400
+
+Total successful recharges
+
+11442
+
+11442
+
+Total failed recharges
+
+1422
+
+1422
+
+Missing recency values
+
+76
+
+76
+
+Missing successful recharge counts
+
+0
+
+0
+
+Missing failed recharge counts
+
+0
+
+0
+
+All feature engineering checkpoints matched the reference values.
+
+The first five subscriber feature records are shown below.
+
+Subscriber ID
+
+n_success_6m
+
+n_failed_6m
+
+recency_days
+
+TP01119
+
+6
+
+0
+
+26
+
+TP01122
+
+1
+
+0
+
+15
+
+TP01077
+
+3
+
+3
+
+8
+
+TP00183
+
+6
+
+0
+
+26
+
+TP01992
+
+5
+
+1
+
+3
+
+Feature Selection
+
+I selected 12 numeric features and four categorical features that are available at prediction time.
+
+Numeric features
+
+Categorical features
+
+tenure_months
+
+city
+
+age
+
+plan_id
+
+add_on_count
+
+payment_mode
+
+monthly_recharge_inr
+
+auto_renew
+
+hours_watched_per_week
+
+
+
+hd_hours_per_week
+
+
+
+sports_hours_per_week
+
+
+
+channels_watched
+
+
+
+support_calls_90d
+
+
+
+n_success_6m
+
+
+
+n_failed_6m
+
+
+
+recency_days
+
+
+
+The modelling table contains 20 columns, but only 16 are legitimate model input features.
+
+The subscriber_id column is retained for identifying subscribers, while churned is the target variable. The remaining two columns contain future information and are excluded from legitimate prediction models.
+
+B2(b). Stratified Data Splitting
+
+I divided the dataset into training, validation and test sets using train_test_split.
+
+The first split reserved 20% of the complete dataset as the test set. The remaining 80% was divided again using a test_size of 0.25 to create the validation set.
+
+Both splits used stratification based on the churned target and random_state=42.
+
+The final distribution is 60% training, 20% validation and 20% testing.
+
+Dataset
+
+Total rows
+
+Retained
+
+Churned
+
+Churn rate
+
+Training
+
+1440
+
+1132
+
+308
+
+21.39%
+
+Validation
+
+480
+
+377
+
+103
+
+21.46%
+
+Test
+
+480
+
+377
+
+103
+
+21.46%
+
+Total
+
+2400
+
+1886
+
+514
+
+21.42%
+
+The row counts and churner counts matched the reference values exactly.
+
+The training set is used to learn preprocessing statistics, train models and perform cross-validation; the validation set is used to compare models and select alert thresholds; the test set is reserved for final evaluation after model and threshold selection.
+
+I also checked that no subscriber appeared in more than one dataset.
+
+No statistical imputation, scaling or encoding was performed before splitting the data.
+
+B2(c). Identifying Data Leakage
+
+Data leakage occurs when a model uses information that would not actually be available when making a prediction.
+
+According to the prediction-time restrictions specified in the project brief, the following two columns must not be used as legitimate model features.
+
+Leakage column
+
+Reason for exclusion
+
+closure_request_logged
+
+This information is recorded during the future outcome period and is not available at the prediction snapshot.
+
+next_cycle_recharge_inr
+
+This contains recharge information from the next billing cycle, which occurs after the prediction date.
+
+To understand how much these columns affect model performance, I trained two Random Forest classifiers using the same training and validation sets.
+
+Both models used 100 trees and random_state=42.
+
+The first experiment included the two leakage columns, while the second experiment used only the 16 legitimate features.
+
+The closure_request_logged column was treated as categorical, and next_cycle_recharge_inr was treated as numeric.
+
+There were 308 missing next-cycle recharge values in the training dataset. I deliberately left these values missing and allowed the median imputer inside the pipeline to handle them instead of replacing them with zero.
+
+Both models used the same preprocessing strategy, with preprocessing statistics learned from training rows only.
+
+Leakage Experiment Results
+
+Experiment
+
+Input features
+
+Validation accuracy
+
+Validation churn F1
+
+With leakage
+
+18
+
+0.983
+
+0.961
+
+Without leakage
+
+16
+
+0.823
+
+0.514
+
+Including the leakage columns increased validation accuracy by 16.04 percentage points and the churn-class F1-score by 0.447.
+
+Metric
+
+Reference
+
+Actual
+
+Accuracy with leakage
+
+0.983
+
+0.983
+
+F1 with leakage
+
+0.961
+
+0.961
+
+Accuracy without leakage
+
+Approximately 0.820
+
+0.823
+
+F1 without leakage
+
+Approximately 0.510
+
+0.514
+
+All four model evaluation results were within the accepted reference tolerances.
+
+The leaky model achieved unusually high scores because it had access to future information closely connected to whether a subscriber eventually cancelled. It cannot be deployed because those values would not be available when the retention desk needs to make its prediction.
+
+Although the model without leakage achieved lower accuracy and F1, its results provide a more realistic indication of prediction performance.
+
+The two leakage columns will remain excluded from all subsequent legitimate prediction models.
+
+The test dataset was not used for fitting or evaluating either model during this experiment, and the leaky model was not saved.
+
+B2 Conclusion
+
+The modelling table was successfully constructed without removing any subscribers. All recharge feature and stratified splitting checkpoints matched the project references.
+
+The leakage experiment demonstrated that using future information can make a model appear significantly more accurate than it would be in an actual prediction scenario.
+
+The next step is to verify the preprocessing pipeline and examine the statistics learned exclusively from the training dataset.
