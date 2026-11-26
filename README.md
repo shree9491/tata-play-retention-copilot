@@ -1790,3 +1790,1923 @@ Logistic Regression achieved the highest validation F1 among the four untuned mo
 The Decision Tree depth sweep identified depth 6 as the best depth and demonstrated how excessive model complexity can lead to overfitting.
 
 The next step is to perform stratified cross-validation and hyperparameter tuning for Logistic Regression and Random Forest using the training dataset only.
+
+
+
+
+### B5. Cross-Validation and Hyperparameter Tuning
+
+After comparing the baseline models in B4, I performed hyperparameter tuning for Logistic Regression and Random Forest to identify configurations that generalise well across different subsets of the training dataset.
+
+The implementation is available in `scripts/churn_prediction.py`.
+
+#### Cross-Validation Strategy
+
+I used StratifiedKFold with five folds, shuffle=True and random_state=42.
+
+Stratification was used to maintain approximately the same proportion of churned and retained subscribers in each fold.
+
+The cross-validation process was performed exclusively on the 1,440 training subscribers.
+
+In each fold, 1,152 subscribers were used for fitting and the remaining 288 subscribers were used for internal cross-validation evaluation.
+
+| Configuration | Value |
+|---|---|
+| Cross-validation method | StratifiedKFold |
+| Number of folds | 5 |
+| Shuffle | True |
+| Random state | 42 |
+| Training subscribers | 1440 |
+| Scoring metric | F1 |
+| Search method | GridSearchCV |
+| Refit best estimator | True |
+
+I selected churn-class F1 as the scoring metric because it balances precision and recall and is more informative than accuracy alone for this imbalanced classification problem.
+
+#### Cross-Validation Fold Distribution
+
+| Fold | Fitting rows | Fold-validation rows | Fitting churners | Fold-validation churners |
+|---:|---:|---:|---:|---:|
+| 1 | 1152 | 288 | 247 | 61 |
+| 2 | 1152 | 288 | 247 | 61 |
+| 3 | 1152 | 288 | 246 | 62 |
+| 4 | 1152 | 288 | 246 | 62 |
+| 5 | 1152 | 288 | 246 | 62 |
+
+The fold distribution confirms that stratification maintained a similar churn proportion across all five folds.
+
+The separate 480-row validation dataset and 480-row test dataset were not used during hyperparameter tuning.
+
+#### B5(a). Logistic Regression Hyperparameter Tuning
+
+I used LogisticRegression with max_iter=1000 and evaluated five values of the regularisation parameter C.
+
+The parameter grid was:
+
+```python
+logistic_grid = {
+    "model__C": [0.01, 0.1, 1, 10, 100]
+}
+```
+
+The C parameter controls the inverse strength of regularisation. Smaller values apply stronger regularisation, while larger values apply weaker regularisation.
+
+Each parameter configuration was evaluated using five-fold stratified cross-validation.
+
+This resulted in five parameter combinations and 25 cross-validation fits.
+
+#### Logistic Regression Search Results
+
+C
+
+Mean CV F1
+
+Standard deviation
+
+Rank
+
+100.000
+
+0.507
+
+0.035
+
+1
+
+10.000
+
+0.505
+
+0.032
+
+2
+
+1.000
+
+0.503
+
+0.029
+
+3
+
+0.100
+
+0.500
+
+0.041
+
+4
+
+0.010
+
+0.415
+
+0.032
+
+5
+
+The best parameter was C=100, with a mean cross-validation F1 of 0.507 and a standard deviation of 0.035.
+
+The results show that strong regularisation at C=0.01 reduced model performance. However, the F1 scores for C values between 0.1 and 100 were relatively close.
+
+The best configuration was selected automatically by GridSearchCV based on the highest mean cross-validation F1.
+
+Best Logistic Regression Configuration
+
+Parameter or metric
+
+Actual result
+
+C
+
+100
+
+max_iter
+
+1000
+
+Mean CV F1
+
+0.507
+
+CV standard deviation
+
+0.035
+
+Parameter combinations
+
+5
+
+Cross-validation fits
+
+25
+
+The best C value, mean F1 and standard deviation matched the reference results exactly.
+
+B5(b). Random Forest Hyperparameter Tuning
+
+For Random Forest, I evaluated different combinations of the number of trees, maximum tree depth and maximum number of features considered at each split.
+
+The parameter grid was:
+
+forest_grid = {
+    "model__n_estimators": [50, 100, 150],
+    "model__max_depth": [3, 4, 5, 6, 8],
+    "model__max_features": [3, 4, 5]
+}
+
+The RandomForestClassifier used random_state=42.
+
+The n_estimators parameter controls the number of trees in the forest.
+
+The max_depth parameter restricts tree complexity and helps control overfitting.
+
+The max_features parameter controls the number of candidate features considered when finding a split.
+
+The complete search contained 45 parameter combinations. With five-fold cross-validation, this resulted in 225 cross-validation fits.
+
+Top 10 Random Forest Configurations
+
+n_estimators
+
+max_depth
+
+max_features
+
+Mean CV F1
+
+Standard deviation
+
+Rank
+
+100
+
+8
+
+5
+
+0.439
+
+0.061
+
+1
+
+50
+
+8
+
+5
+
+0.425
+
+0.065
+
+2
+
+150
+
+8
+
+4
+
+0.421
+
+0.048
+
+3
+
+150
+
+8
+
+5
+
+0.420
+
+0.055
+
+4
+
+50
+
+8
+
+4
+
+0.419
+
+0.023
+
+5
+
+100
+
+8
+
+4
+
+0.414
+
+0.050
+
+6
+
+50
+
+6
+
+5
+
+0.394
+
+0.056
+
+7
+
+150
+
+5
+
+5
+
+0.380
+
+0.037
+
+8
+
+100
+
+6
+
+5
+
+0.379
+
+0.039
+
+9
+
+150
+
+6
+
+5
+
+0.377
+
+0.039
+
+10
+
+The best Random Forest configuration used 100 trees, a maximum depth of 8 and a maximum of five candidate features at each split.
+
+This configuration achieved a mean cross-validation F1 of 0.439 and a standard deviation of 0.061.
+
+Best Random Forest Configuration
+
+Parameter or metric
+
+Actual result
+
+n_estimators
+
+100
+
+max_depth
+
+8
+
+max_features
+
+5
+
+random_state
+
+42
+
+Mean CV F1
+
+0.439
+
+CV standard deviation
+
+0.061
+
+Parameter combinations
+
+45
+
+Cross-validation fits
+
+225
+
+The selected hyperparameters matched the reference configuration exactly.
+
+The mean F1 was slightly higher than the reference value of approximately 0.434, but the difference was within the accepted tolerance.
+
+B5(c). Cross-Validation Model Comparison
+
+Model
+
+Best hyperparameters
+
+Mean CV F1
+
+Standard deviation
+
+Logistic Regression
+
+C=100
+
+0.507
+
+0.035
+
+Random Forest
+
+n_estimators=100, max_depth=8, max_features=5
+
+0.439
+
+0.061
+
+Logistic Regression achieved a higher mean cross-validation F1 than Random Forest, indicating better average churn prediction performance across the five folds.
+
+Logistic Regression was also more consistent across the folds because its standard deviation of 0.035 was lower than the Random Forest standard deviation of 0.061.
+
+The comparison suggests that Logistic Regression generalises more consistently across different training subsets at the default classification threshold.
+
+However, this does not automatically make it the final production model because the retention desk assigns different business costs to false negatives and false positives.
+
+The final model selection will therefore be based on validation business costs after threshold optimisation in B6.
+
+Reference Checkpoint Verification
+
+Checkpoint
+
+Reference
+
+Actual
+
+Logistic Regression best C
+
+100
+
+100
+
+Logistic Regression mean CV F1
+
+0.507
+
+0.507
+
+Logistic Regression standard deviation
+
+0.035
+
+0.035
+
+Random Forest best n_estimators
+
+100
+
+100
+
+Random Forest best max_depth
+
+8
+
+8
+
+Random Forest best max_features
+
+5
+
+5
+
+Random Forest mean CV F1
+
+Approximately 0.434
+
+0.439
+
+Random Forest standard deviation
+
+Approximately 0.060
+
+0.061
+
+The selected hyperparameters matched the reference configurations, and both mean F1 scores were within the accepted tolerance.
+
+Total Hyperparameter Search Workload
+
+Model
+
+Parameter combinations
+
+CV folds
+
+Cross-validation fits
+
+Logistic Regression
+
+5
+
+5
+
+25
+
+Random Forest
+
+45
+
+5
+
+225
+
+Total
+
+50
+
+5
+
+250
+
+A total of 250 cross-validation fits were completed.
+
+After identifying the best parameters for each classifier, GridSearchCV refitted each best pipeline on the complete training dataset using refit=True. These two additional fits are not included in the 250 cross-validation fits.
+
+I used n_jobs=1 to keep execution straightforward in my Windows Python environment.
+
+Preventing Data Leakage During Cross-Validation
+
+I passed the complete model Pipeline to GridSearchCV rather than preprocessing the entire training dataset before starting cross-validation.
+
+This ensured that the imputer, scaler and encoder were fitted separately using only the fitting portion of each cross-validation fold.
+
+The internal fold-validation rows were transformed using the statistics learned from the corresponding fitting rows.
+
+Both future-information leakage columns remained excluded from the model input features.
+
+The external validation dataset was not used during the hyperparameter search, and the test dataset remained reserved for final evaluation.
+
+The two best fitted pipelines were returned by the tuning function so that they can be reused during threshold selection without manually reconstructing the models.
+
+B5 Conclusion
+
+Hyperparameter tuning was successfully completed for Logistic Regression and Random Forest using five-fold stratified cross-validation and F1 scoring.
+
+Logistic Regression achieved the highest mean cross-validation F1 of 0.507 and the lowest standard deviation of 0.035 among the two selected configurations.
+
+Random Forest achieved a mean cross-validation F1 of 0.439 using 100 trees, a maximum depth of 8 and five candidate features per split.
+
+All required hyperparameter combinations were evaluated, and the reference checkpoints were satisfied.
+
+The next step is to optimise the classification threshold for each tuned model using business costs on the validation dataset before evaluating the selected approach on the held-out test dataset. 
+
+
+
+
+### B5. Cross-Validation and Hyperparameter Tuning
+
+I performed hyperparameter tuning for Logistic Regression and Random Forest using GridSearchCV with five-fold stratified cross-validation.
+
+#### Cross-Validation Configuration
+
+| Setting | Value |
+|---|---|
+| Method | StratifiedKFold |
+| Number of folds | 5 |
+| Shuffle | True |
+| Random state | 42 |
+| Scoring metric | F1 |
+| Training rows | 1440 |
+| Refit | True |
+
+Each fold contained 1,152 fitting rows and 288 internal validation rows.
+
+| Fold | Fitting rows | Validation rows | Fitting churners | Validation churners |
+|---:|---:|---:|---:|---:|
+| 1 | 1152 | 288 | 247 | 61 |
+| 2 | 1152 | 288 | 247 | 61 |
+| 3 | 1152 | 288 | 246 | 62 |
+| 4 | 1152 | 288 | 246 | 62 |
+| 5 | 1152 | 288 | 246 | 62 |
+
+#### Logistic Regression Hyperparameter Search
+
+I used LogisticRegression with max_iter=1000 and evaluated the following parameter grid:
+
+```python
+logistic_grid = {
+    "model__C": [0.01, 0.1, 1, 10, 100]
+}
+```
+
+| C | Mean CV F1 | Standard deviation | Rank |
+|---:|---:|---:|---:|
+| 100.000 | 0.507 | 0.035 | 1 |
+| 10.000 | 0.505 | 0.032 | 2 |
+| 1.000 | 0.503 | 0.029 | 3 |
+| 0.100 | 0.500 | 0.041 | 4 |
+| 0.010 | 0.415 | 0.032 | 5 |
+
+The best configuration was C=100, with a mean CV F1 of 0.507 and a standard deviation of 0.035.
+
+The results indicate that very strong regularisation reduced model performance, while the F1 scores for C values between 0.1 and 100 remained relatively close.
+
+#### Random Forest Hyperparameter Search
+
+I used RandomForestClassifier with random_state=42 and evaluated the following parameter grid:
+
+```python
+forest_grid = {
+    "model__n_estimators": [50, 100, 150],
+    "model__max_depth": [3, 4, 5, 6, 8],
+    "model__max_features": [3, 4, 5]
+}
+```
+
+#### Top 10 Random Forest Configurations
+
+| n_estimators | max_depth | max_features | Mean CV F1 | Standard deviation | Rank |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 8 | 5 | 0.439 | 0.061 | 1 |
+| 50 | 8 | 5 | 0.425 | 0.065 | 2 |
+| 150 | 8 | 4 | 0.421 | 0.048 | 3 |
+| 150 | 8 | 5 | 0.420 | 0.055 | 4 |
+| 50 | 8 | 4 | 0.419 | 0.023 | 5 |
+| 100 | 8 | 4 | 0.414 | 0.050 | 6 |
+| 50 | 6 | 5 | 0.394 | 0.056 | 7 |
+| 150 |5
+
+5
+
+0.380
+
+0.037
+
+8
+
+100
+
+6
+
+5
+
+0.379
+
+0.039
+
+9
+
+150
+
+6
+
+5
+
+0.377
+
+0.039
+
+10
+
+The best Random Forest configuration used 100 trees, a maximum depth of 8 and five candidate features at each split.
+
+Best Model Comparison
+
+Model
+
+Best parameters
+
+Mean CV F1
+
+Standard deviation
+
+Logistic Regression
+
+C=100
+
+0.507
+
+0.035
+
+Random Forest
+
+n_estimators=100, max_depth=8, max_features=5
+
+0.439
+
+0.061
+
+Logistic Regression achieved a higher mean CV F1 and a lower standard deviation than the selected Random Forest configuration. Therefore, Logistic Regression demonstrated more consistent performance across the five folds.
+
+However, cross-validation F1 alone does not determine which model is most suitable for the retention desk because false negatives and false positives have different business costs.
+
+Reference Checkpoints
+
+Checkpoint
+
+Reference
+
+Actual
+
+Logistic Regression best C
+
+100
+
+100
+
+Logistic Regression mean CV F1
+
+0.507
+
+0.507
+
+Logistic Regression standard deviation
+
+0.035
+
+0.035
+
+Random Forest best n_estimators
+
+100
+
+100
+
+Random Forest best max_depth
+
+8
+
+8
+
+Random Forest best max_features
+
+5
+
+5
+
+Random Forest mean CV F1
+
+0.434
+
+0.439
+
+Random Forest standard deviation
+
+0.060
+
+0.061
+
+All selected hyperparameters matched the reference configuration. The small difference in Random Forest mean CV F1 was within the accepted tolerance.
+
+Hyperparameter Search Workload
+
+Model
+
+Parameter combinations
+
+CV folds
+
+CV fits
+
+Logistic Regression
+
+5
+
+5
+
+25
+
+Random Forest
+
+45
+
+5
+
+225
+
+Total
+
+50
+
+5
+
+250
+
+GridSearchCV completed 250 cross-validation fits and subsequently refitted each best pipeline on the complete training dataset.
+
+I passed the complete preprocessing and classification pipeline to GridSearchCV so that preprocessing statistics were learned independently inside each fold.
+
+The external validation and test datasets were not used during hyperparameter tuning.
+
+B6. Business Cost, Threshold Selection and Test Evaluation
+
+After identifying the best hyperparameters for both models, I optimised their classification thresholds using the business costs specified in the project brief.
+
+B6(a). Business Cost Definition
+
+Prediction outcome
+
+Description
+
+Cost in INR
+
+True positive
+
+Correctly identified churner
+
+0
+
+True negative
+
+Correctly identified retained subscriber
+
+0
+
+False positive
+
+Unnecessary retention offer
+
+300
+
+False negative
+
+Missed churner
+
+1200
+
+The business cost was calculated using:
+
+Total Cost = (1200 × FN) + (300 × FP)
+
+A missed churner costs four times as much as an unnecessary retention offer. Therefore, the default classification threshold of 0.50 may not be the most suitable threshold for the business.
+
+I evaluated 17 thresholds ranging from 0.10 to 0.90 in increments of 0.05 for each tuned model using the 480-row validation dataset.
+
+A subscriber was classified as a potential churner when the predicted churn probability was greater than or equal to the selected threshold.
+
+Logistic Regression Validation Threshold Sweep
+
+Threshold
+
+TN
+
+FP
+
+FN
+
+TP
+
+Precision
+
+Recall
+
+F1
+
+Cost (INR)
+
+0.10
+
+199
+
+178
+
+10
+
+93
+
+0.343
+
+0.903
+
+0.497
+
+65400
+
+0.15
+
+241
+
+136
+
+17
+
+86
+
+0.387
+
+0.835
+
+0.529
+
+61200
+
+0.20
+
+265
+
+112
+
+19
+
+84
+
+0.429
+
+0.816
+
+0.562
+
+56400
+
+0.25
+
+287
+
+90
+
+28
+
+75
+
+0.455
+
+0.728
+
+0.560
+
+60600
+
+0.30
+
+300
+
+77
+
+32
+
+71
+
+0.480
+
+0.689
+
+0.566
+
+61500
+
+0.35
+
+313
+
+64
+
+36
+
+67
+
+0.511
+
+0.650
+
+0.573
+
+62400
+
+0.40
+
+328
+
+49
+
+41
+
+62
+
+0.559
+
+0.602
+
+0.579
+
+63900
+
+0.45
+
+339
+
+38
+
+46
+
+57
+
+0.600
+
+0.553
+
+0.576
+
+66600
+
+0.50
+
+348
+
+29
+
+53
+
+50
+
+0.633
+
+0.485
+
+0.549
+
+72300
+
+0.55
+
+354
+
+23
+
+57
+
+46
+
+0.667
+
+0.447
+
+0.535
+
+75300
+
+0.60
+
+360
+
+17
+
+62
+
+41
+
+0.707
+
+0.398
+
+0.509
+
+79500
+
+0.65
+
+365
+
+12
+
+64
+
+39
+
+0.765
+
+0.379
+
+0.506
+
+80400
+
+0.70
+
+367
+
+10
+
+69
+
+34
+
+0.773
+
+0.330
+
+0.463
+
+85800
+
+0.75
+
+370
+
+7
+
+72
+
+31
+
+0.816
+
+0.301
+
+0.440
+
+88500
+
+0.80
+
+375
+
+2
+
+76
+
+27
+
+0.931
+
+0.262
+
+0.409
+
+91800
+
+0.85
+
+377
+
+0
+
+82
+
+21
+
+1.000
+
+0.204
+
+0.339
+
+98400
+
+0.90
+
+377
+
+0
+
+91
+
+12
+
+1.000
+
+0.117
+
+0.209
+
+109200
+
+The optimal Logistic Regression threshold was 0.20, with a minimum validation business cost of INR 56,400.
+
+Random Forest Validation Threshold Sweep
+
+Threshold
+
+TN
+
+FP
+
+FN
+
+TP
+
+Precision
+
+Recall
+
+F1
+
+Cost (INR)
+
+0.10
+
+141
+
+236
+
+5
+
+98
+
+0.293
+
+0.951
+
+0.449
+
+76800
+
+0.15
+
+209
+
+168
+
+11
+
+92
+
+0.354
+
+0.893
+
+0.507
+
+63600
+
+0.20
+
+251
+
+126
+
+15
+
+88
+
+0.411
+
+0.854
+
+0.555
+
+55800
+
+0.25
+
+284
+
+93
+
+22
+
+81
+
+0.466
+
+0.786
+
+0.585
+
+54300
+
+0.30
+
+308
+
+69
+
+27
+
+76
+
+0.524
+
+0.738
+
+0.613
+
+53100
+
+0.35
+
+325
+
+52
+
+36
+
+67
+
+0.563
+
+0.650
+
+0.604
+
+58800
+
+0.40
+
+339
+
+38
+
+39
+
+64
+
+0.627
+
+0.621
+
+0.624
+
+58200
+
+0.45
+
+349
+
+28
+
+48
+
+55
+
+0.663
+
+0.534
+
+0.591
+
+66000
+
+0.50
+
+361
+
+16
+
+59
+
+44
+
+0.733
+
+0.427
+
+0.540
+
+75600
+
+0.55
+
+366
+
+11
+
+72
+
+31
+
+0.738
+
+0.301
+
+0.428
+
+89700
+
+0.60
+
+374
+
+3
+
+83
+
+20
+
+0.870
+
+0.194
+
+0.317
+
+100500
+
+0.65
+
+376
+
+1
+
+89
+
+14
+
+0.933
+
+0.136
+
+0.237
+
+107100
+
+0.70
+
+377
+
+0
+
+91
+
+12
+
+1.000
+
+0.117
+
+0.209
+
+109200
+
+0.75
+
+377
+
+0
+
+99
+
+4
+
+1.000
+
+0.039
+
+0.075
+
+118800
+
+0.80
+
+377
+
+0
+
+102
+
+1
+
+1.000
+
+0.010
+
+0.019
+
+122400
+
+0.85
+
+377
+
+0
+
+102
+
+1
+
+1.000
+
+0.010
+
+0.019
+
+122400
+
+0.90
+
+377
+
+0
+
+103
+
+0
+
+0.000
+
+0.000
+
+0.000
+
+123600
+
+The optimal Random Forest threshold was 0.30, with a minimum validation business cost of INR 53,100.
+
+B6(b). Optimal Validation Threshold Comparison
+
+Metric
+
+Logistic Regression
+
+Random Forest
+
+Optimal threshold
+
+0.20
+
+0.30
+
+True negatives
+
+265
+
+308
+
+False positives
+
+112
+
+69
+
+False negatives
+
+19
+
+27
+
+True positives
+
+84
+
+76
+
+Accuracy
+
+0.727
+
+0.800
+
+Precision
+
+0.429
+
+0.524
+
+Recall
+
+0.816
+
+0.738
+
+F1
+
+0.562
+
+0.613
+
+Business cost (INR)
+
+56400
+
+53100
+
+Random Forest achieved a lower validation business cost than Logistic Regression and was therefore selected as the final model before generating any test predictions.
+
+The selected Random Forest configuration was:
+
+Parameter
+
+Selected value
+
+n_estimators
+
+100
+
+max_depth
+
+8
+
+max_features
+
+5
+
+random_state
+
+42
+
+Classification threshold
+
+0.30
+
+Both the model and classification threshold were locked before test evaluation.
+
+When threshold costs are equal, the implementation prefers higher recall, followed by the lower threshold.
+
+B6(c). Held-Out Test Evaluation
+
+After completing model selection, I evaluated both tuned pipelines on the 480-row test dataset using their respective validation-selected thresholds.
+
+No model was refitted using validation or test rows.
+
+Logistic Regression Confusion Matrix
+
+Threshold: 0.20
+
+Actual class
+
+Predicted retained
+
+Predicted churned
+
+Retained
+
+275
+
+102
+
+Churned
+
+17
+
+86
+
+Business cost:
+
+False negative cost = 17 × 1200 = INR 20,400
+
+False positive cost = 102 × 300 = INR 30,600
+
+Total cost = INR 51,000
+
+Random Forest Confusion Matrix
+
+Threshold: 0.30
+
+Actual class
+
+Predicted retained
+
+Predicted churned
+
+Retained
+
+310
+
+67
+
+Churned
+
+29
+
+74
+
+Business cost:
+
+False negative cost = 29 × 1200 = INR 34,800
+
+False positive cost = 67 × 300 = INR 20,100
+
+Total cost = INR 54,900
+
+Final Test Model Comparison
+
+Metric
+
+Logistic Regression
+
+Random Forest
+
+Classification threshold
+
+0.20
+
+0.30
+
+True negatives
+
+275
+
+310
+
+False positives
+
+102
+
+67
+
+False negatives
+
+17
+
+29
+
+True positives
+
+86
+
+74
+
+Accuracy
+
+0.752
+
+0.800
+
+Precision
+
+0.457
+
+0.525
+
+Recall
+
+0.835
+
+0.718
+
+F1
+
+0.591
+
+0.607
+
+Business cost (INR)
+
+51000
+
+54900
+
+Business Baseline Comparison
+
+The test dataset contains 103 churned subscribers and 377 retained subscribers.
+
+If no retention action is taken, all 103 churners are missed.
+
+No-action cost = 103 × 1200 = INR 123,600
+
+If retention offers are sent to every subscriber, all 377 retained subscribers receive unnecessary offers.
+
+Offer-everyone cost = 377 × 300 = INR 113,100
+
+Retention strategy
+
+Test business cost (INR)
+
+No retention action
+
+123600
+
+Offer everyone
+
+113100
+
+Tuned Logistic Regression
+
+51000
+
+Selected Random Forest
+
+54900
+
+The selected Random Forest model reduced the estimated business cost compared with both baseline strategies.
+
+Selected Model Business Impact
+
+Metric
+
+Actual result
+
+Selected model
+
+Random Forest
+
+Selected threshold
+
+0.30
+
+Test subscribers
+
+480
+
+Actual churners
+
+103
+
+Correctly identified churners
+
+74
+
+Missed churners
+
+29
+
+Unnecessary retention offers
+
+67
+
+Total retention alerts
+
+141
+
+Test business cost (INR)
+
+54900
+
+Savings against no action (INR)
+
+68700
+
+Cost reduction
+
+55.58%
+
+Cost savings = 123600 − 54900 = INR 68,700
+
+Percentage cost reduction = (68700 / 123600) × 100 = 55.58%
+
+These savings represent estimated reductions in misclassification costs under the assumptions of the project, rather than actual realised financial savings.
+
+Reference Checkpoint Verification
+
+Checkpoint
+
+Reference
+
+Actual
+
+Logistic Regression optimal threshold
+
+0.20
+
+0.20
+
+Random Forest optimal threshold
+
+0.30
+
+0.30
+
+Logistic Regression validation cost (INR)
+
+56400
+
+56400
+
+Random Forest validation cost (INR)
+
+51900
+
+53100
+
+Logistic Regression test cost (INR)
+
+51000
+
+51000
+
+Random Forest test cost (INR)
+
+54600
+
+54900
+
+Random Forest test precision
+
+0.529
+
+0.525
+
+Random Forest test recall
+
+0.718
+
+0.718
+
+Random Forest test F1
+
+0.609
+
+0.607
+
+The optimal thresholds matched the reference values exactly.
+
+The Random Forest validation cost differed from the reference by INR 1,200, while its test cost differed by INR 300. These differences were within the accepted tolerances.
+
+Acceptance Criteria
+
+Criterion
+
+Required
+
+Actual
+
+Result
+
+Maximum test cost (INR)
+
+74160
+
+54900
+
+Pass
+
+Minimum test recall
+
+0.55
+
+0.718
+
+Pass
+
+Minimum test F1
+
+0.50
+
+0.607
+
+Pass
+
+Minimum cost reduction
+
+40%
+
+55.58%
+
+Pass
+
+All mandatory acceptance criteria were satisfied.
+
+Final Model Selection Justification
+
+I selected Random Forest with a threshold of 0.30 because its validation business cost of INR 53,100 was lower than the Logistic Regression validation cost of INR 56,400.
+
+The selected Random Forest also achieved a higher validation F1 and accuracy at its optimal threshold, although Logistic Regression provided higher recall and was easier to interpret directly.
+
+While Logistic Regression achieved a lower cost on the held-out test dataset, I retained the original Random Forest selection because changing the model after observing test performance would introduce selection bias.
+
+The selected Random Forest satisfied all mandatory acceptance criteria, reduced estimated business costs by 55.58% compared with taking no action, and can be explained using feature importance.
+
+Preventing Data Leakage
+
+All preprocessing and model parameters were learned using the training dataset only.
+
+Hyperparameter tuning was performed using internal cross-validation folds within the training dataset.
+
+Classification thresholds were selected using the separate validation dataset.
+
+The final model and threshold were locked before generating test predictions.
+
+No model parameters or classification thresholds were modified based on test results.
+
+B6 Conclusion
+
+Business cost-based threshold selection successfully identified Random Forest with a threshold of 0.30 as the final retention model.
+
+The model identified 74 of the 103 actual churners in the test dataset and achieved a test F1 of 0.607.
+
+Its estimated test business cost was INR 54,900, representing a reduction of INR 68,700 compared with the no-action baseline.
+
+The next step is to interpret the tuned models, save the selected pipeline and generate the required subscriber-level prediction scores.

@@ -3,6 +3,7 @@ import pandas as pd
 
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
+from sklearn.metrics import confusion_matrix
 from sklearn.impute import SimpleImputer
 from sklearn.model_selection import StratifiedKFold, GridSearchCV
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
@@ -27,6 +28,430 @@ from churn_features import (
     LEAKAGE_COLUMNS,
     RANDOM_STATE
 )
+
+def run_threshold_selection(
+    tuned_logistic,
+    tuned_forest,
+    validation,
+    test
+):
+    """Select thresholds on validation and evaluate on test."""
+
+    print("\n" + "=" * 65)
+    print("PART B6 - BUSINESS COST AND THRESHOLD SELECTION")
+    print("=" * 65)
+
+    X_validation = validation[FEATURES]
+    y_validation = validation[TARGET]
+
+    models = {
+        "Logistic Regression": tuned_logistic,
+        "Random Forest": tuned_forest
+    }
+
+    thresholds = np.round(
+        np.arange(0.10, 0.91, 0.05),
+        2
+    )
+
+    assert len(thresholds) == 17
+
+    print("\nBUSINESS COST CONFIGURATION")
+    print("False negative cost: INR 1200")
+    print("False positive cost: INR 300")
+    print("Validation rows:", len(validation))
+    print("Thresholds evaluated per model:", len(thresholds))
+
+    best_validation_results = []
+    selected_thresholds = {}
+
+    # ----------------------------------------
+    # 1. Validation threshold optimisation
+    # ----------------------------------------
+
+    for model_name, pipeline in models.items():
+
+        print("\n" + "-" * 65)
+        print("VALIDATION THRESHOLD SWEEP:", model_name)
+        print("-" * 65)
+
+        class_index = list(
+            pipeline.classes_
+        ).index(1)
+
+        probabilities = pipeline.predict_proba(
+            X_validation
+        )[:, class_index]
+
+        threshold_results = []
+
+        for threshold in thresholds:
+
+            metrics = evaluate_threshold(
+                y_validation,
+                probabilities,
+                threshold
+            )
+
+            threshold_results.append(metrics)
+
+        threshold_table = pd.DataFrame(
+            threshold_results
+        )
+
+        print(
+            threshold_table.to_string(
+                index=False,
+                float_format=lambda value: f"{value:.3f}"
+            )
+        )
+
+        # Minimise cost. If costs tie, prefer higher recall.
+        # If still tied, prefer the lower threshold.
+        ranked_results = threshold_table.sort_values(
+            by=["cost", "recall", "threshold"],
+            ascending=[True, False, True]
+        )
+
+        best_result = ranked_results.iloc[0].to_dict()
+
+        best_threshold = float(
+            best_result["threshold"]
+        )
+
+        selected_thresholds[model_name] = best_threshold
+
+        best_validation_results.append({
+            "model": model_name,
+            **best_result
+        })
+
+        print("\nOPTIMAL VALIDATION THRESHOLD")
+
+        print(f"Model: {model_name}")
+        print(f"Threshold: {best_threshold:.2f}")
+
+        print(
+            f"Minimum validation cost: "
+            f"INR {int(best_result['cost']):,}"
+        )
+
+        print(
+            f"Validation precision: "
+            f"{best_result['precision']:.3f}"
+        )
+
+        print(
+            f"Validation recall: "
+            f"{best_result['recall']:.3f}"
+        )
+
+        print(
+            f"Validation F1: "
+            f"{best_result['f1']:.3f}"
+        )
+
+    validation_comparison = pd.DataFrame(
+        best_validation_results
+    )
+
+    print("\nBEST VALIDATION RESULTS")
+
+    print(
+        validation_comparison.to_string(
+            index=False,
+            float_format=lambda value: f"{value:.3f}"
+        )
+    )
+
+    # ----------------------------------------
+    # 2. Select final model BEFORE test evaluation
+    # ----------------------------------------
+
+    ranked_models = validation_comparison.sort_values(
+        by=["cost", "recall", "model"],
+        ascending=[True, False, True]
+    )
+
+    selected_result = ranked_models.iloc[0]
+
+    selected_model_name = selected_result["model"]
+
+    selected_pipeline = models[
+        selected_model_name
+    ]
+
+    selected_threshold = selected_thresholds[
+        selected_model_name
+    ]
+
+    print("\n" + "=" * 65)
+    print("FINAL MODEL SELECTION - BEFORE TEST EVALUATION")
+    print("=" * 65)
+
+    print("Selected model:", selected_model_name)
+
+    print(
+        f"Selected threshold: "
+        f"{selected_threshold:.2f}"
+    )
+
+    print(
+        f"Selected validation cost: "
+        f"INR {int(selected_result['cost']):,}"
+    )
+
+    print("Selection criterion: minimum validation cost.")
+    print("Model and threshold are now locked.")
+    print("No test predictions have been generated yet.")
+
+    # ----------------------------------------
+    # 3. Held-out test evaluation
+    # ----------------------------------------
+
+    print("\n" + "=" * 65)
+    print("HELD-OUT TEST EVALUATION")
+    print("=" * 65)
+
+    X_test = test[FEATURES]
+    y_test = test[TARGET]
+
+    assert len(test) == 480
+
+    test_results = []
+    test_probabilities = {}
+
+    for model_name, pipeline in models.items():
+
+        class_index = list(
+            pipeline.classes_
+        ).index(1)
+
+        probabilities = pipeline.predict_proba(
+            X_test
+        )[:, class_index]
+
+        test_probabilities[model_name] = probabilities
+
+        threshold = selected_thresholds[model_name]
+
+        metrics = evaluate_threshold(
+            y_test,
+            probabilities,
+            threshold
+        )
+
+        test_results.append({
+            "model": model_name,
+            **metrics
+        })
+
+        print("\nMODEL:", model_name)
+        print(f"Locked threshold: {threshold:.2f}")
+
+        print("Confusion matrix:")
+        print(
+            f"TN={metrics['TN']}  "
+            f"FP={metrics['FP']}"
+        )
+
+        print(
+            f"FN={metrics['FN']}  "
+            f"TP={metrics['TP']}"
+        )
+
+        print(
+            f"Accuracy: {metrics['accuracy']:.3f}"
+        )
+
+        print(
+            f"Precision: {metrics['precision']:.3f}"
+        )
+
+        print(
+            f"Recall: {metrics['recall']:.3f}"
+        )
+
+        print(f"F1: {metrics['f1']:.3f}")
+
+        print(
+            f"Test business cost: "
+            f"INR {metrics['cost']:,}"
+        )
+
+    test_comparison = pd.DataFrame(
+        test_results
+    )
+
+    print("\nFINAL TEST MODEL COMPARISON")
+
+    print(
+        test_comparison.to_string(
+            index=False,
+            float_format=lambda value: f"{value:.3f}"
+        )
+    )
+
+    # ----------------------------------------
+    # 4. Business baseline comparisons
+    # ----------------------------------------
+
+    actual_churners = int((y_test == 1).sum())
+
+    actual_retained = int((y_test == 0).sum())
+
+    no_action_cost = 1200 * actual_churners
+
+    offer_everyone_cost = 300 * actual_retained
+
+    print("\nBUSINESS BASELINE COMPARISON")
+
+    print("Test subscribers:", len(y_test))
+    print("Actual churners:", actual_churners)
+    print("Actual retained:", actual_retained)
+
+    print(
+        f"No-action baseline cost: "
+        f"INR {no_action_cost:,}"
+    )
+
+    print(
+        f"Offer-everyone baseline cost: "
+        f"INR {offer_everyone_cost:,}"
+    )
+
+    selected_test_result = test_comparison.loc[
+        test_comparison["model"] == selected_model_name
+    ].iloc[0]
+
+    selected_test_cost = int(
+        selected_test_result["cost"]
+    )
+
+    savings = no_action_cost - selected_test_cost
+
+    savings_percentage = (
+        savings / no_action_cost * 100
+    )
+
+    print("\nSELECTED MODEL BUSINESS PERFORMANCE")
+
+    print("Selected model:", selected_model_name)
+
+    print(
+        f"Selected threshold: {selected_threshold:.2f}"
+    )
+
+    print(
+        f"Test cost: INR {selected_test_cost:,}"
+    )
+
+    print(
+        f"Savings against no action: INR {savings:,}"
+    )
+
+    print(
+        f"Percentage cost reduction: "
+        f"{savings_percentage:.2f}%"
+    )
+
+    # ----------------------------------------
+    # 5. Acceptance criteria
+    # ----------------------------------------
+
+    print("\nACCEPTANCE CRITERIA")
+
+    cost_target = no_action_cost * 0.60
+
+    cost_pass = selected_test_cost <= cost_target
+
+    recall_pass = (
+        selected_test_result["recall"] >= 0.55
+    )
+
+    f1_pass = (
+        selected_test_result["f1"] >= 0.50
+    )
+
+    print(
+        f"Test cost <= INR {cost_target:,.0f}: "
+        f"{'PASS' if cost_pass else 'FAIL'}"
+    )
+
+    print(
+        "Test recall >= 0.55: "
+        f"{'PASS' if recall_pass else 'FAIL'}"
+    )
+
+    print(
+        "Test F1 >= 0.50: "
+        f"{'PASS' if f1_pass else 'FAIL'}"
+    )
+
+    if cost_pass and recall_pass and f1_pass:
+        print("All B6 acceptance criteria passed.")
+    else:
+        print("One or more acceptance criteria not met.")
+
+    print("\nModel selection remained based on validation cost.")
+    print("No model was refitted on validation or test rows.")
+    print("Thresholds were not modified using test results.")
+
+    print("\nBusiness cost evaluation completed.")
+
+    return {
+        "model_name": selected_model_name,
+        "pipeline": selected_pipeline,
+        "threshold": selected_threshold,
+        "test_probabilities": test_probabilities[
+            selected_model_name
+        ],
+        "validation_results": validation_comparison,
+        "test_results": test_comparison
+    }
+
+
+def evaluate_threshold(y_true, probabilities, threshold):
+    """Calculate classification metrics and retention cost."""
+
+    predictions = (
+        probabilities >= threshold
+    ).astype(int)
+
+    tn, fp, fn, tp = confusion_matrix(
+        y_true,
+        predictions,
+        labels=[0, 1]
+    ).ravel()
+
+    cost = 1200 * fn + 300 * fp
+
+    return {
+        "threshold": float(threshold),
+        "TN": int(tn),
+        "FP": int(fp),
+        "FN": int(fn),
+        "TP": int(tp),
+        "accuracy": accuracy_score(
+            y_true, predictions
+        ),
+        "precision": precision_score(
+            y_true,
+            predictions,
+            zero_division=0
+        ),
+        "recall": recall_score(
+            y_true,
+            predictions,
+            zero_division=0
+        ),
+        "f1": f1_score(
+            y_true,
+            predictions,
+            zero_division=0
+        ),
+        "cost": int(cost)
+    }
 
 def run_hyperparameter_tuning(train):
     """Tune Logistic Regression and Random Forest using training-only CV."""
@@ -777,7 +1202,7 @@ def main():
 
     modelling = build_modelling_table()
 
-    train, validation, _ = split_modelling_table(
+    train, validation, test = split_modelling_table(
         modelling
     )
 
@@ -803,8 +1228,16 @@ def main():
     )
 
     # B5 - Hyperparameter tuning
-    tuned_logistic, tuned_forest = run_hyperparameter_tuning(
-        train
+    tuned_logistic, tuned_forest = (
+        run_hyperparameter_tuning(train)
+    )
+
+    # B6 - Threshold selection and test evaluation
+    final_result = run_threshold_selection(
+        tuned_logistic,
+        tuned_forest,
+        validation,
+        test
     )
 
 
