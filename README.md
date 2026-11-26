@@ -2172,3 +2172,329 @@ All mandatory model performance criteria were satisfied.
 The fitted pipeline, classification threshold and subscriber-level test scores provide the foundation for customer segmentation, revenue-at-risk calculations and the subscriber support copilot in the remaining parts of the project.
 
 
+## Part C — Segments, Spend Model and Revenue at Risk
+
+### Introduction
+
+Predicting subscriber churn alone is not sufficient for making effective retention decisions. Different subscribers have different viewing habits, subscription tenures and spending patterns.
+
+In Part C, I use customer segmentation to identify groups of subscribers with similar characteristics. I also investigate correlations between viewing features, develop regression models to predict next-cycle recharge amounts and calculate revenue at risk to prioritise retention activities.
+
+The implementation uses the cleaned subscriber dataset from Part A and the held-out subscriber prediction scores from Part B.
+
+| Input file | Records | Purpose |
+|---|---:|---|
+| data/clean/subscribers.csv | 2400 | Subscriber segmentation and spend prediction |
+| outputs/test_scores.csv | 480 | Churn probabilities for revenue-at-risk calculations |
+
+### C1. Cluster with K-means
+
+#### Objective
+
+The objective of this task is to identify meaningful subscriber groups using K-means clustering.
+
+Unlike the supervised classification models developed in Part B, K-means identifies patterns in the input features without requiring a target variable.
+
+The implementation is available in `scripts/subscriber_segmentation.py`.
+
+#### C1(a). Feature Selection and Dataset Verification
+
+I selected the three clustering features specified in the project requirements.
+
+| Feature | Business meaning |
+|---|---|
+| tenure_months | Duration of the subscriber relationship in months |
+| hours_watched_per_week | Average weekly television viewing activity |
+| monthly_recharge_inr | Monthly subscriber spending in INR |
+
+All 2400 cleaned subscribers were included in the clustering process.
+
+| Verification check | Actual result |
+|---|---:|
+| Total subscriber records | 2400 |
+| Unique subscriber IDs | 2400 |
+| Number of clustering features | 3 |
+| Missing clustering feature values | 0 |
+| Subscriber records removed | 0 |
+
+The churned, closure_request_logged and next_cycle_recharge_inr columns were excluded from the clustering features.
+
+The churn outcome was used only after clustering to describe the characteristics of the resulting segments.
+
+#### C1(b). Feature Distribution Before Standardisation
+
+The descriptive statistics of the three selected features were:
+
+| Statistic | tenure_months | hours_watched_per_week | monthly_recharge_inr |
+|---|---:|---:|---:|
+| Count | 2400 | 2400 | 2400 |
+| Mean | 22.460 | 18.359 | 557.301 |
+| Standard deviation | 15.307 | 10.416 | 261.100 |
+| Minimum | 0.000 | 2.000 | 199.000 |
+| 25th percentile | 8.000 | 9.000 | 348.000 |
+| Median | 21.000 | 17.100 | 498.000 |
+| 75th percentile | 35.000 | 25.100 | 746.000 |
+| Maximum | 60.000 | 48.200 | 1146.000 |
+
+The monthly recharge feature has a much larger numerical scale than subscriber tenure and weekly viewing hours. Without scaling, recharge amounts could dominate the Euclidean distance calculations used by K-means.
+
+#### C1(c). Standardisation
+
+I used StandardScaler to transform all three clustering features.
+
+The standardisation formula is:
+
+z = (x - mean) / standard deviation
+
+Since this task involves unsupervised segmentation of the complete cleaned subscriber population, the scaler was fitted on all 2400 subscribers as required.
+
+The fitted scaler statistics and transformed feature statistics were:
+
+| Feature | Original mean | Original population SD | Scaled mean | Scaled SD |
+|---|---:|---:|---:|---:|
+| tenure_months | 22.460000 | 15.303351 | 0.000000 | 1.000000 |
+| hours_watched_per_week | 18.359208 | 10.413543 | 0.000000 | 1.000000 |
+| monthly_recharge_inr | 557.301250 | 261.045940 | 0.000000 | 1.000000 |
+
+The standard deviations reported by StandardScaler use the population definition, which explains the small differences compared with the descriptive statistics calculated using pandas.
+
+The standardised feature matrix had a shape of (2400, 3).
+
+All transformed features had approximately zero mean and a population standard deviation of one.
+
+The standardisation checks also confirmed that there were no missing or infinite values in the transformed matrix.
+
+#### C1(d). K-means Configuration
+
+I evaluated K-means models for every value of K from 2 to 8.
+
+The model configuration was:
+
+```python
+KMeans(
+    n_clusters=k,
+    n_init=10,
+    random_state=42
+)
+```
+
+Each model was fitted using the same standardised feature matrix.
+
+Using 10 initialisations allows K-means to evaluate multiple starting configurations and retain the solution with the lowest inertia among those initialisations.
+
+The random state was fixed at 42 to support reproducibility.
+
+#### C1(e). Inertia and Silhouette Results
+
+Inertia measures the sum of squared distances between subscribers and their assigned cluster centroids.
+
+The silhouette score measures how similar a subscriber is to its own cluster compared with neighbouring clusters. A higher silhouette score generally indicates better cluster separation.
+
+The actual results were:
+
+| K | Inertia | Silhouette score |
+|---:|---:|---:|
+| 2 | 3728.219 | 0.420 |
+| 3 | 2812.958 | 0.346 |
+| 4 | 2193.933 | 0.340 |
+| 5 | 1781.092 | 0.343 |
+| 6 | 1502.476 | 0.344 |
+| 7 | 1292.830 | 0.364 |
+| 8 | 1191.417 | 0.336 |
+
+#### Reference Checkpoint Verification
+
+| K | Reference inertia | Actual inertia | Reference silhouette | Actual silhouette | Result |
+|---:|---:|---:|---:|---:|---|
+| 2 | 3728.2 | 3728.219 | 0.420 | 0.420 | Pass |
+| 3 | 2813.0 | 2812.958 | 0.346 | 0.346 | Pass |
+| 4 | 2193.9 | 2193.933 | 0.340 | 0.340 | Pass |
+| 5 | 1781.1 | 1781.092 | 0.343 | 0.343 | Pass |
+| 6 | 1502.5 | 1502.476 | 0.344 | 0.344 | Pass |
+| 7 | 1292.8 | 1292.830 | 0.364 | 0.364 | Pass |
+| 8 | 1191.4 | 1191.417 | 0.336 | 0.336 | Pass |
+
+All inertia values were within the permitted 5% tolerance, and all silhouette scores were within the permitted absolute tolerance of 0.03.
+
+#### C1(f). Elbow Analysis
+
+To examine the elbow, I calculated the reduction in inertia between consecutive values of K.
+
+| K | Inertia | Reduction from previous K | Percentage reduction |
+|---:|---:|---:|---:|
+| 2 | 3728.219 | N/A | N/A |
+| 3 | 2812.958 | 915.261 | 24.550% |
+| 4 | 2193.933 | 619.025 | 22.006% |
+| 5 | 1781.092 | 412.841 | 18.817% |
+| 6 | 1502.476 | 278.616 | 15.643% |
+| 7 | 1292.830 | 209.645 | 13.953% |
+| 8 | 1191.417 | 101.414 | 7.844% |
+
+The inertia reduction was largest when moving from two to three clusters. A fourth cluster still produced a substantial reduction, but the additional improvements gradually became smaller as more clusters were introduced.
+
+The elbow is gradual rather than sharply defined. Therefore, I considered the silhouette scores and business usefulness of the resulting segments in addition to inertia.
+
+#### C1(g). Comparison of Eligible K Values
+
+The project requires selecting the final K from the values 3, 4 and 5.
+
+| K | Inertia | Silhouette score |
+|---:|---:|---:|
+| 3 | 2812.958 | 0.346 |
+| 4 | 2193.933 | 0.340 |
+| 5 | 1781.092 | 0.343 |
+
+To assess business interpretability, I examined the subscriber profiles for all three eligible configurations.
+
+##### Candidate K = 3
+
+| Segment ID | Size | Mean tenure | Mean weekly hours | Mean monthly recharge (INR) | Churn rate |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 651 | 34.187 | 31.729 | 872.598 | 11.060% |
+| 1 | 717 | 32.416 | 13.362 | 404.237 | 16.039% |
+| 2 | 1032 | 8.145 | 13.397 | 464.752 | 31.686% |
+
+The three-cluster solution identifies broad groups of established higher-value subscribers, established lower-spending subscribers and newer subscribers with higher churn rates.
+
+However, the groups provide less detail for distinguishing different levels of engagement and spending.
+
+##### Candidate K = 4
+
+| Segment ID | Size | Mean tenure | Mean weekly hours | Mean monthly recharge (INR) | Churn rate |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 593 | 23.583 | 7.077 | 301.325 | 22.428% |
+| 1 | 543 | 34.162 | 22.239 | 559.727 | 13.444% |
+| 2 | 480 | 34.202 | 33.639 | 942.323 | 10.625% |
+| 3 | 784 | 6.316 | 14.851 | 513.508 | 32.781% |
+
+The four-cluster solution separates budget subscribers with low viewing activity, established subscribers with moderate spending, premium subscribers with high engagement and newer subscribers with elevated churn rates.
+
+These profiles provide four distinct groups for developing different retention strategies.
+
+##### Candidate K = 5
+
+| Segment ID | Size | Mean tenure | Mean weekly hours | Mean monthly recharge (INR) | Churn rate |
+|---:|---:|---:|---:|---:|---:|
+| 0
+
+563
+
+6.531
+
+10.379
+
+345.840
+
+35.346%
+
+1
+
+459
+
+36.475
+
+22.582
+
+560.556
+
+13.072%
+
+2
+
+442
+
+35.538
+
+34.116
+
+950.923
+
+9.276%
+
+3
+
+438
+
+28.735
+
+7.472
+
+315.977
+
+17.580%
+
+4
+
+498
+
+10.424
+
+19.079
+
+656.253
+
+27.510%
+
+The five-cluster solution provides additional detail by separating newer subscribers into groups with different spending and viewing characteristics.
+
+This may be useful for more detailed campaigns, but it also introduces another segment for the retention team to manage.
+
+The churn rates in all candidate profiles were calculated after the corresponding clustering models had been fitted. Churn labels were never supplied to K-means or StandardScaler.
+
+C1(h). Final K Selection
+
+I selected K = 4 as the final number of subscriber segments.
+
+Selection criterion
+
+Selected result
+
+Number of clusters
+
+4
+
+Inertia
+
+2193.933
+
+Silhouette score
+
+0.340
+
+Number of subscribers
+
+2400
+
+Clustering features
+
+3
+
+Random state
+
+42
+
+Number of initialisations
+
+10
+
+I selected four clusters because the elbow analysis showed a substantial reduction in inertia when moving from K=3 to K=4, while subsequent improvements became smaller.
+
+The silhouette score of 0.340 was close to the scores of 0.346 and 0.343 obtained for K=3 and K=5 respectively.
+
+From a business perspective, the four-cluster solution distinguishes budget, established, premium and newer at-risk subscribers without introducing unnecessary segmentation complexity.
+
+This makes K=4 a practical balance between clustering quality and business interpretability.
+
+Why Inertia and Silhouette Alone Cannot Select K
+
+K=8 has lower inertia than K=2 because additional centroids allow observations to be grouped more closely, and the optimal within-cluster squared distance cannot increase as more clusters are introduced. K=2 has the highest silhouette score of 0.420 because the two broad groups have stronger overall separation relative to their internal distances in this dataset. Neither result alone selects the most useful K, since inertia favours additional clusters while silhouette may favour broad groups that provide insufficient detail for business decisions.
+
+C1 Conclusion
+
+I successfully standardised the three required subscriber features and evaluated seven K-means configurations using inertia and silhouette scores.
+
+All numerical results matched the reference checkpoints within the required tolerances.
+
+After examining the elbow, silhouette scores and the characteristics of the candidate subscriber groups, I selected K=4 for the final segmentation.
+
+The selected configuration will be used in C2 to name the segments, recommend retention actions, manually assign a new subscriber and generate the subscriber segment file.
