@@ -42,12 +42,13 @@ I am developing this project using Visual Studio Code on Windows. I created a se
 | sentence-transformers | 6.3.0 |
 | torch | 2.15.0 |
 
-The NumPy version installed on my system is slightly different from the reference environment mentioned in the project brief. I will check whether this affects the results in the upcoming tasks.
+The installed NumPy version differs from the reference environment. The observed Part A and B2–B6 results matched the required checkpoints or accepted tolerances.
 
 ## Reproduce
 
 The following commands can be used to set up the project from its root folder in Windows PowerShell.
 
+```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
@@ -59,42 +60,7 @@ python scripts/build_database.py
 python scripts/run_queries.py
 python scripts/churn_features.py
 python scripts/churn_prediction.py
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+```
 
 ## Part A - Data Foundation
 
@@ -138,8 +104,6 @@ generated: subscribers=2415 recharges_raw=13055 tickets=150 policy_files=5
 All four counts matched the reference values provided in the project brief.
 
 The generated data will be used in the next task to identify duplicate records, missing values, inconsistent spellings and invalid entries before cleaning the datasets.
-
-
 
 ### A2. Raw Data Audit
 
@@ -251,7 +215,6 @@ These six spellings need to be reduced to three consistent categories: success, 
 All the audit counts matched the reference checkpoints provided in the project brief.
 
 This task helped identify the changes required before using the data for SQL analysis or machine learning. No records were removed, modified or filled during the audit. Both raw CSV files were kept unchanged.
-
 
 ### A3. Subscriber Data Cleaning
 
@@ -503,7 +466,6 @@ No originally missing values were imputed in Part A. Subscriber feature imputati
 
 The three cleaned tables are now ready to be stored in SQLite for further analysis.
 
-
 ### A5. SQLite Database and SQL Analysis
 
 After cleaning the subscriber and recharge datasets, I wanted to store the three tables in one database so that they could be queried together without repeatedly loading and merging separate CSV files.
@@ -575,61 +537,14 @@ I used INNER JOIN to combine the recharge, subscriber and plan tables. Only succ
 
 The results were grouped by plan name and sorted from the highest revenue to the lowest.
 
-Plan name
-
-Total revenue (INR)
-
-Average recharge (INR)
-
-Distinct subscribers
-
-Premium
-
-1471199
-
-860.35
-
-339
-
-Standard
-
-1323622
-
-492.60
-
-559
-
-Standard HD
-
-1283471
-
-645.61
-
-407
-
-Premium Plus
-
-1262398
-
-1075.30
-
-228
-
-Basic
-
-782554
-
-326.61
-
-493
-
-Basic Lite
-
-334329
-
-224.83
-
-298
+| Plan name | Total revenue (INR) | Average recharge (INR) | Distinct subscribers |
+| --- | --- | --- | --- |
+| Premium | 1471199 | 860.35 | 339 |
+| Standard | 1323622 | 492.60 | 559 |
+| Standard HD | 1283471 | 645.61 | 407 |
+| Premium Plus | 1262398 | 1075.30 | 228 |
+| Basic | 782554 | 326.61 | 493 |
+| Basic Lite | 334329 | 224.83 | 298 |
 
 The total revenue across all six plans was INR 6,457,573.
 
@@ -637,121 +552,53 @@ Premium generated the highest total revenue, contributing INR 1,471,199. However
 
 Standard had the largest number of subscribers with at least one successful recharge, at 559.
 
-Verification Using Pandas
+#### Verification Using Pandas
 
 To independently verify the SQL result, I merged the three cleaned datasets using pandas and grouped the successful recharge records by plan name.
 
 I selected the Premium plan for comparison.
 
-Metric
-
-SQL result
-
-Pandas result
-
-Total revenue (INR)
-
-1471199
-
-1471199
-
-Average recharge (INR)
-
-860.35
-
-860.35
-
-Distinct subscribers
-
-339
-
-339
+| Metric | SQL result | Pandas result |
+| --- | --- | --- |
+| Total revenue (INR) | 1471199 | 1471199 |
+| Average recharge (INR) | 860.35 | 860.35 |
+| Distinct subscribers | 339 | 339 |
 
 Both methods produced the same values.
 
 All six plan results matched the reference checkpoints exactly.
 
-Q2. Subscribers Who Never Successfully Recharged
+### Q2. Subscribers Who Never Successfully Recharged
 
 The second query identifies subscribers who do not have any successful recharge transactions in the available observation period.
 
 I used LEFT JOIN between subscribers and successful recharges, followed by an IS NULL condition on recharge_id.
 
-Metric
-
-Result
-
-Subscribers without successful recharges
-
-76
-
-Subscribers with zero tenure among them
-
-68
-
-Subscribers with non-zero tenure among them
-
-8
+| Metric | Result |
+| --- | --- |
+| Subscribers without successful recharges | 76 |
+| Subscribers with zero tenure among them | 68 |
+| Subscribers with non-zero tenure among them | 8 |
 
 Most subscribers in this group have zero months of tenure, which explains why they may not have completed their first recharge yet.
 
 The first five matching records are shown below.
 
-Subscriber ID
+| Subscriber ID | City | Plan ID | Tenure months |
+| --- | --- | --- | --- |
+| TP00023 | Hyderabad | P01 | 0 |
+| TP00030 | Mumbai | P02 | 0 |
+| TP00054 | Delhi | P04 | 0 |
+| TP00056 | Mumbai | P04 | 0 |
+| TP00061 | Hyderabad | P05 | 0 |
 
-City
-
-Plan ID
-
-Tenure months
-
-TP00023
-
-Hyderabad
-
-P01
-
-0
-
-TP00030
-
-Mumbai
-
-P02
-
-0
-
-TP00054
-
-Delhi
-
-P04
-
-0
-
-TP00056
-
-Mumbai
-
-P04
-
-0
-
-TP00061
-
-Hyderabad
-
-P05
-
-0
-
-Why LEFT JOIN Instead of INNER JOIN?
+#### Why LEFT JOIN Instead of INNER JOIN?
 
 An INNER JOIN would return only subscribers who have a matching successful recharge and would silently exclude the 76 subscribers without one. A LEFT JOIN keeps all subscribers, allowing the unmatched records to be identified using the IS NULL condition.
 
 Both reference checkpoints matched exactly.
 
-Q3. Ranking Subscribers Within Each City
+### Q3. Ranking Subscribers Within Each City
 
 The third query calculates the total successful recharge amount for each subscriber and ranks subscribers within their respective cities.
 
@@ -765,139 +612,42 @@ ROW_NUMBER() assigns a separate sequential number to every record.
 
 For ROW_NUMBER(), subscriber_id was used as an additional sorting column to make the order consistent when spending amounts were equal.
 
-Top Spender Counts by City
+#### Top Spender Counts by City
 
-City
-
-RANK = 1
-
-DENSE_RANK = 1
-
-ROW_NUMBER = 1
-
-Bengaluru
-
-10
-
-10
-
-1
-
-Chennai
-
-10
-
-10
-
-1
-
-Delhi
-
-5
-
-5
-
-1
-
-Hyderabad
-
-5
-
-5
-
-1
-
-Kolkata
-
-2
-
-2
-
-1
-
-Mumbai
-
-6
-
-6
-
-1
-
-Pune
-
-4
-
-4
-
-1
+| City | RANK = 1 | DENSE_RANK = 1 | ROW_NUMBER = 1 |
+| --- | --- | --- | --- |
+| Bengaluru | 10 | 10 | 1 |
+| Chennai | 10 | 10 | 1 |
+| Delhi | 5 | 5 | 1 |
+| Hyderabad | 5 | 5 | 1 |
+| Kolkata | 2 | 2 | 1 |
+| Mumbai | 6 | 6 | 1 |
+| Pune | 4 | 4 | 1 |
 
 The results show that several subscribers share the highest spending amount within the same city.
 
 Using ROW_NUMBER() would return only one subscriber per city, even when multiple subscribers have the same highest spending amount.
 
-First Four Ranked Subscribers in Kolkata
+#### First Four Ranked Subscribers in Kolkata
 
-Subscriber ID
-
-Total spending (INR)
-
-RANK
-
-DENSE_RANK
-
-ROW_NUMBER
-
-TP00074
-
-6876
-
-1
-
-1
-
-1
-
-TP00917
-
-6876
-
-1
-
-1
-
-2
-
-TP00143
-
-6582
-
-3
-
-2
-
-3
-
-TP01355
-
-6582
-
-3
-
-2
-
-4
+| Subscriber ID | Total spending (INR) | RANK | DENSE_RANK | ROW_NUMBER |
+| --- | --- | --- | --- | --- |
+| TP00074 | 6876 | 1 | 1 | 1 |
+| TP00917 | 6876 | 1 | 1 | 2 |
+| TP00143 | 6582 | 3 | 2 | 3 |
+| TP01355 | 6582 | 3 | 2 | 4 |
 
 The Kolkata results clearly demonstrate the difference between the three ranking functions.
 
 The first two subscribers both spent INR 6,876. RANK() assigns both of them rank 1 and then skips to rank 3. DENSE_RANK() assigns both rank 1 and continues with rank 2.
 
-Choosing the Appropriate Ranking Function
+#### Choosing the Appropriate Ranking Function
 
 For identifying all top spenders in each city, I would use RANK() because it includes tied winners; DENSE_RANK() also gives the same correct list when filtering for rank 1, whereas ROW_NUMBER() would incorrectly exclude additional subscribers tied for first place.
 
 All city ranking counts and the first four Kolkata records matched the reference checkpoints exactly.
 
-Q4. Running Recharge Total for TP00010
+### Q4. Running Recharge Total for TP00010
 
 The final query calculates the cumulative successful recharge amount for subscriber TP00010.
 
@@ -905,53 +655,13 @@ I used SUM(amount_inr) as a window function and ordered the transactions by rech
 
 This allows each transaction amount to be added to the total of the preceding successful transactions without combining the rows into a single record.
 
-Recharge ID
-
-Recharge date
-
-Amount (INR)
-
-Running total (INR)
-
-R000053
-
-2025-10-15
-
-498
-
-498
-
-R000055
-
-2025-12-15
-
-498
-
-996
-
-R000056
-
-2026-01-15
-
-498
-
-1494
-
-R000057
-
-2026-02-15
-
-498
-
-1992
-
-R000058
-
-2026-03-13
-
-498
-
-2490
+| Recharge ID | Recharge date | Amount (INR) | Running total (INR) |
+| --- | --- | --- | --- |
+| R000053 | 2025-10-15 | 498 | 498 |
+| R000055 | 2025-12-15 | 498 | 996 |
+| R000056 | 2026-01-15 | 498 | 1494 |
+| R000057 | 2026-02-15 | 498 | 1992 |
+| R000058 | 2026-03-13 | 498 | 2490 |
 
 Subscriber TP00010 completed five successful recharge transactions during the available observation period.
 
@@ -959,45 +669,17 @@ Each successful recharge was worth INR 498, and the final running total was INR 
 
 Both the transaction count and the final running total matched the reference checkpoints exactly.
 
-Part A - Final Checkpoint Summary
+### Part A - Final Checkpoint Summary
 
-Task
+| Task | Description | Validation result |
+| --- | --- | --- |
+| A1 | Environment setup and data generation | Passed |
+| A2 | Raw data audit | Passed |
+| A3 | Subscriber data cleaning | Passed |
+| A4 | Recharge data cleaning | Passed |
+| A5 | Database creation and SQL analysis | Passed |
 
-Description
-
-Validation result
-
-A1
-
-Environment setup and data generation
-
-Passed
-
-A2
-
-Raw data audit
-
-Passed
-
-A3
-
-Subscriber data cleaning
-
-Passed
-
-A4
-
-Recharge data cleaning
-
-Passed
-
-A5
-
-Database creation and SQL analysis
-
-Passed
-
-Part A Conclusion
+### Part A Conclusion
 
 Part A helped me understand why data preparation is important before building machine learning models.
 
@@ -1012,11 +694,6 @@ No originally missing values were imputed during Part A. In Part B, feature impu
 The generated SQLite database is excluded from Git because the project requires a text-only repository. It can be recreated locally by running the database creation script.
 
 The cleaned datasets and SQLite database now provide the data foundation needed for churn prediction, customer segmentation, revenue prediction and the support copilot in the remaining parts of the project.
-
-
-
-
-
 
 ## Part B - Churn Prediction You Can Trust
 
@@ -1067,8 +744,6 @@ Missing an actual churner is four times more expensive than making an unnecessar
 
 For this reason, I will evaluate the models using precision, recall, F1-score and business cost rather than relying only on accuracy. The alert threshold will be selected using validation data to minimise the specified business cost.
 
-
-
 ### B2. Modelling Table, Data Splitting and Leakage Detection
 
 After framing the business problem, I prepared the modelling dataset using the cleaned subscriber and recharge files produced in Part A.
@@ -1099,155 +774,49 @@ For subscribers without any successful recharge, recency_days was left missing b
 |---|---:|---:|
 | Subscriber records | 2400 | 2400 |
 | Modelling table columns | 20 | 20 |
-| Unique subscriber IDs
-
-2400
-
-2400
-
-Total successful recharges
-
-11442
-
-11442
-
-Total failed recharges
-
-1422
-
-1422
-
-Missing recency values
-
-76
-
-76
-
-Missing successful recharge counts
-
-0
-
-0
-
-Missing failed recharge counts
-
-0
-
-0
+| Unique subscriber IDs | 2400 | 2400 |
+| Total successful recharges | 11442 | 11442 |
+| Total failed recharges | 1422 | 1422 |
+| Missing recency values | 76 | 76 |
+| Missing successful recharge counts | 0 | 0 |
+| Missing failed recharge counts | 0 | 0 |
 
 All feature engineering checkpoints matched the reference values.
 
 The first five subscriber feature records are shown below.
 
-Subscriber ID
+| Subscriber ID | n_success_6m | n_failed_6m | recency_days |
+| --- | --- | --- | --- |
+| TP01119 | 6 | 0 | 26 |
+| TP01122 | 1 | 0 | 15 |
+| TP01077 | 3 | 3 | 8 |
+| TP00183 | 6 | 0 | 26 |
+| TP01992 | 5 | 1 | 3 |
 
-n_success_6m
-
-n_failed_6m
-
-recency_days
-
-TP01119
-
-6
-
-0
-
-26
-
-TP01122
-
-1
-
-0
-
-15
-
-TP01077
-
-3
-
-3
-
-8
-
-TP00183
-
-6
-
-0
-
-26
-
-TP01992
-
-5
-
-1
-
-3
-
-Feature Selection
+#### Feature Selection
 
 I selected 12 numeric features and four categorical features that are available at prediction time.
 
-Numeric features
-
-Categorical features
-
-tenure_months
-
-city
-
-age
-
-plan_id
-
-add_on_count
-
-payment_mode
-
-monthly_recharge_inr
-
-auto_renew
-
-hours_watched_per_week
-
-
-
-hd_hours_per_week
-
-
-
-sports_hours_per_week
-
-
-
-channels_watched
-
-
-
-support_calls_90d
-
-
-
-n_success_6m
-
-
-
-n_failed_6m
-
-
-
-recency_days
-
-
+| Numeric features | Categorical features |
+| --- | --- |
+| tenure_months | city |
+| age | plan_id |
+| add_on_count | payment_mode |
+| monthly_recharge_inr | auto_renew |
+| hours_watched_per_week |  |
+| hd_hours_per_week |  |
+| sports_hours_per_week |  |
+| channels_watched |  |
+| support_calls_90d |  |
+| n_success_6m |  |
+| n_failed_6m |  |
+| recency_days |  |
 
 The modelling table contains 20 columns, but only 16 are legitimate model input features.
 
 The subscriber_id column is retained for identifying subscribers, while churned is the target variable. The remaining two columns contain future information and are excluded from legitimate prediction models.
 
-B2(b). Stratified Data Splitting
+#### B2(b). Stratified Data Splitting
 
 I divided the dataset into training, validation and test sets using train_test_split.
 
@@ -1257,55 +826,12 @@ Both splits used stratification based on the churned target and random_state=42.
 
 The final distribution is 60% training, 20% validation and 20% testing.
 
-Dataset
-
-Total rows
-
-Retained
-
-Churned
-
-Churn rate
-
-Training
-
-1440
-
-1132
-
-308
-
-21.39%
-
-Validation
-
-480
-
-377
-
-103
-
-21.46%
-
-Test
-
-480
-
-377
-
-103
-
-21.46%
-
-Total
-
-2400
-
-1886
-
-514
-
-21.42%
+| Dataset | Total rows | Retained | Churned | Churn rate |
+| --- | --- | --- | --- | --- |
+| Training | 1440 | 1132 | 308 | 21.39% |
+| Validation | 480 | 377 | 103 | 21.46% |
+| Test | 480 | 377 | 103 | 21.46% |
+| Total | 2400 | 1886 | 514 | 21.42% |
 
 The row counts and churner counts matched the reference values exactly.
 
@@ -1315,23 +841,16 @@ I also checked that no subscriber appeared in more than one dataset.
 
 No statistical imputation, scaling or encoding was performed before splitting the data.
 
-B2(c). Identifying Data Leakage
+#### B2(c). Identifying Data Leakage
 
 Data leakage occurs when a model uses information that would not actually be available when making a prediction.
 
 According to the prediction-time restrictions specified in the project brief, the following two columns must not be used as legitimate model features.
 
-Leakage column
-
-Reason for exclusion
-
-closure_request_logged
-
-This information is recorded during the future outcome period and is not available at the prediction snapshot.
-
-next_cycle_recharge_inr
-
-This contains recharge information from the next billing cycle, which occurs after the prediction date.
+| Leakage column | Reason for exclusion |
+| --- | --- |
+| closure_request_logged | This information is recorded during the future outcome period and is not available at the prediction snapshot. |
+| next_cycle_recharge_inr | This contains recharge information from the next billing cycle, which occurs after the prediction date. |
 
 To understand how much these columns affect model performance, I trained two Random Forest classifiers using the same training and validation sets.
 
@@ -1345,63 +864,21 @@ There were 308 missing next-cycle recharge values in the training dataset. I del
 
 Both models used the same preprocessing strategy, with preprocessing statistics learned from training rows only.
 
-Leakage Experiment Results
+#### Leakage Experiment Results
 
-Experiment
-
-Input features
-
-Validation accuracy
-
-Validation churn F1
-
-With leakage
-
-18
-
-0.983
-
-0.961
-
-Without leakage
-
-16
-
-0.823
-
-0.514
+| Experiment | Input features | Validation accuracy | Validation churn F1 |
+| --- | --- | --- | --- |
+| With leakage | 18 | 0.983 | 0.961 |
+| Without leakage | 16 | 0.823 | 0.514 |
 
 Including the leakage columns increased validation accuracy by 16.04 percentage points and the churn-class F1-score by 0.447.
 
-Metric
-
-Reference
-
-Actual
-
-Accuracy with leakage
-
-0.983
-
-0.983
-
-F1 with leakage
-
-0.961
-
-0.961
-
-Accuracy without leakage
-
-Approximately 0.820
-
-0.823
-
-F1 without leakage
-
-Approximately 0.510
-
-0.514
+| Metric | Reference | Actual |
+| --- | --- | --- |
+| Accuracy with leakage | 0.983 | 0.983 |
+| F1 with leakage | 0.961 | 0.961 |
+| Accuracy without leakage | Approximately 0.820 | 0.823 |
+| F1 without leakage | Approximately 0.510 | 0.514 |
 
 All four model evaluation results were within the accepted reference tolerances.
 
@@ -1413,17 +890,13 @@ The two leakage columns will remain excluded from all subsequent legitimate pred
 
 The test dataset was not used for fitting or evaluating either model during this experiment, and the leaky model was not saved.
 
-B2 Conclusion
+#### B2 Conclusion
 
 The modelling table was successfully constructed without removing any subscribers. All recharge feature and stratified splitting checkpoints matched the project references.
 
 The leakage experiment demonstrated that using future information can make a model appear significantly more accurate than it would be in an actual prediction scenario.
 
 The next step is to verify the preprocessing pipeline and examine the statistics learned exclusively from the training dataset.
-
-
-
-
 
 ### B3. Preprocessing Without Leakage
 
@@ -1587,8 +1060,6 @@ The original cleaned datasets were kept unchanged, and no preprocessing statisti
 
 The next step is to compare baseline and machine learning models and examine how increasing model complexity affects overfitting.
 
-
-
 ### B4. Baseline Models, Simple Models and Overfitting
 
 After verifying the preprocessing pipeline, I compared several classification models to understand how well they predict subscriber churn and how model complexity affects performance.
@@ -1675,101 +1146,51 @@ Logistic Regression achieved the highest validation F1 of 0.560 among the four m
 
 The unrestricted Decision Tree had the largest training-validation accuracy gap, while Logistic Regression achieved the same training and validation accuracy when rounded to three decimal places.
 
-These results show that increasing model complexity does not automatically lead to better performance on unseen data
+These results show that increasing model complexity does not automatically lead to better performance on unseen data.
 
+The final model will be selected in B6 after tuning and business cost analysis.
 
+#### B4(d). Decision Tree Depth Sweep
 
-0.908
+I trained ten decision trees with max_depth from 1 to 10, using random_state=42 and the same training-only preprocessing pipeline.
 
-0.777
-
-0.488
-
-0.131
-
-8
-
-0.924
-
-0.752
-
-0.489
-
-0.172
-
-9
-
-0.944
-
-0.758
-
-0.468
-
-0.185
-
-10
-
-0.957
-
-0.746
-
-0.440
-
-0.211
-
+| Maximum depth | Training accuracy | Validation accuracy | Validation F1 | Accuracy gap |
+| --- | --- | --- | --- | --- |
+| 1 | 0.815 | 0.777 | 0.434 | 0.037 |
+| 2 | 0.832 | 0.810 | 0.413 | 0.022 |
+| 3 | 0.839 | 0.806 | 0.408 | 0.033 |
+| 4 | 0.844 | 0.800 | 0.422 | 0.044 |
+| 5 | 0.863 | 0.796 | 0.529 | 0.067 |
+| 6 | 0.883 | 0.798 | 0.545 | 0.085 |
+| 7 | 0.908 | 0.777 | 0.488 | 0.131 |
+| 8 | 0.924 | 0.752 | 0.489 | 0.172 |
+| 9 | 0.944 | 0.758 | 0.468 | 0.185 |
+| 10 | 0.957 | 0.746 | 0.440 | 0.211 |
 The accuracy gap was calculated using the unrounded training and validation accuracy values before displaying the results to three decimal places.
 
-Best Decision Tree Depth
+#### Best Decision Tree Depth
 
 I selected the best depth based on the highest validation churn F1 rather than the highest training accuracy.
 
-Checkpoint
-
-Reference
-
-Actual
-
-Depth 1 training accuracy
-
-0.815
-
-0.815
-
-Depth 10 training accuracy
-
-0.957
-
-0.957
-
-Best maximum depth
-
-5–7
-
-6
-
-Best validation F1
-
-Approximately 0.545
-
-0.545
-
-Depth 10 validation F1
-
-Approximately 0.440
-
-0.440
+| Checkpoint | Reference | Actual |
+| --- | --- | --- |
+| Depth 1 training accuracy | 0.815 | 0.815 |
+| Depth 10 training accuracy | 0.957 | 0.957 |
+| Best maximum depth | 5–7 | 6 |
+| Best validation F1 | Approximately 0.545 | 0.545 |
+| Depth 10 validation F1 | Approximately 0.440 | 0.440 |
 
 The best maximum depth was 6, with a validation F1 of 0.545, training accuracy of 0.883 and validation accuracy of 0.798.
 
 All depth sweep checkpoints matched the accepted reference values.
 
-Explanation of Overfitting
+#### Explanation of Overfitting
 
 As the maximum tree depth increased from 1 to 10, training accuracy increased from 0.815 to 0.957, but validation F1 peaked at depth 6 before falling to 0.440 at depth 10, showing that the deeper trees were increasingly fitting training-specific patterns.
 
 Because a decision tree greedily selects splits that improve its performance on training data, allowing too many levels can create overly specific rules that do not generalise well to unseen subscribers, resulting in a widening training-validation accuracy gap.
 
-Preventing Data Leakage During Model Comparison
+#### Preventing Data Leakage During Model Comparison
 
 All machine learning classifiers were fitted using a Pipeline containing the preprocessing steps defined in B3.
 
@@ -1781,7 +1202,7 @@ The validation dataset was used to compare model performance and select the best
 
 The test dataset was not used for model fitting, threshold selection or evaluation during this task.
 
-B4 Conclusion
+#### B4 Conclusion
 
 The majority-class baseline demonstrated that a high accuracy score can be misleading when a model fails to identify any churned subscribers.
 
@@ -1790,9 +1211,6 @@ Logistic Regression achieved the highest validation F1 among the four untuned mo
 The Decision Tree depth sweep identified depth 6 as the best depth and demonstrated how excessive model complexity can lead to overfitting.
 
 The next step is to perform stratified cross-validation and hyperparameter tuning for Logistic Regression and Random Forest using the training dataset only.
-
-
-
 
 ### B5. Cross-Validation and Hyperparameter Tuning
 
@@ -1857,53 +1275,13 @@ This resulted in five parameter combinations and 25 cross-validation fits.
 
 #### Logistic Regression Search Results
 
-C
-
-Mean CV F1
-
-Standard deviation
-
-Rank
-
-100.000
-
-0.507
-
-0.035
-
-1
-
-10.000
-
-0.505
-
-0.032
-
-2
-
-1.000
-
-0.503
-
-0.029
-
-3
-
-0.100
-
-0.500
-
-0.041
-
-4
-
-0.010
-
-0.415
-
-0.032
-
-5
+| C | Mean CV F1 | Standard deviation | Rank |
+| --- | --- | --- | --- |
+| 100.000 | 0.507 | 0.035 | 1 |
+| 10.000 | 0.505 | 0.032 | 2 |
+| 1.000 | 0.503 | 0.029 | 3 |
+| 0.100 | 0.500 | 0.041 | 4 |
+| 0.010 | 0.415 | 0.032 | 5 |
 
 The best parameter was C=100, with a mean cross-validation F1 of 0.507 and a standard deviation of 0.035.
 
@@ -1911,49 +1289,32 @@ The results show that strong regularisation at C=0.01 reduced model performance.
 
 The best configuration was selected automatically by GridSearchCV based on the highest mean cross-validation F1.
 
-Best Logistic Regression Configuration
+#### Best Logistic Regression Configuration
 
-Parameter or metric
-
-Actual result
-
-C
-
-100
-
-max_iter
-
-1000
-
-Mean CV F1
-
-0.507
-
-CV standard deviation
-
-0.035
-
-Parameter combinations
-
-5
-
-Cross-validation fits
-
-25
+| Parameter or metric | Actual result |
+| --- | --- |
+| C | 100 |
+| max_iter | 1000 |
+| Mean CV F1 | 0.507 |
+| CV standard deviation | 0.035 |
+| Parameter combinations | 5 |
+| Cross-validation fits | 25 |
 
 The best C value, mean F1 and standard deviation matched the reference results exactly.
 
-B5(b). Random Forest Hyperparameter Tuning
+#### B5(b). Random Forest Hyperparameter Tuning
 
 For Random Forest, I evaluated different combinations of the number of trees, maximum tree depth and maximum number of features considered at each split.
 
 The parameter grid was:
 
+```python
 forest_grid = {
     "model__n_estimators": [50, 100, 150],
     "model__max_depth": [3, 4, 5, 6, 8],
     "model__max_features": [3, 4, 5]
 }
+```
 
 The RandomForestClassifier used random_state=42.
 
@@ -1965,211 +1326,48 @@ The max_features parameter controls the number of candidate features considered 
 
 The complete search contained 45 parameter combinations. With five-fold cross-validation, this resulted in 225 cross-validation fits.
 
-Top 10 Random Forest Configurations
-
-n_estimators
-
-max_depth
-
-max_features
-
-Mean CV F1
-
-Standard deviation
-
-Rank
-
-100
-
-8
-
-5
-
-0.439
-
-0.061
-
-1
-
-50
-
-8
-
-5
-
-0.425
-
-0.065
-
-2
-
-150
-
-8
-
-4
-
-0.421
-
-0.048
-
-3
-
-150
-
-8
-
-5
-
-0.420
-
-0.055
-
-4
-
-50
-
-8
-
-4
-
-0.419
-
-0.023
-
-5
-
-100
-
-8
-
-4
-
-0.414
-
-0.050
-
-6
-
-50
-
-6
-
-5
-
-0.394
-
-0.056
-
-7
-
-150
-
-5
-
-5
-
-0.380
-
-0.037
-
-8
-
-100
-
-6
-
-5
-
-0.379
-
-0.039
-
-9
-
-150
-
-6
-
-5
-
-0.377
-
-0.039
-
-10
+#### Top 10 Random Forest Configurations
+
+| n_estimators | max_depth | max_features | Mean CV F1 | Standard deviation | Rank |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 8 | 5 | 0.439 | 0.061 | 1 |
+| 50 | 8 | 5 | 0.425 | 0.065 | 2 |
+| 150 | 8 | 4 | 0.421 | 0.048 | 3 |
+| 150 | 8 | 5 | 0.420 | 0.055 | 4 |
+| 50 | 8 | 4 | 0.419 | 0.023 | 5 |
+| 100 | 8 | 4 | 0.414 | 0.050 | 6 |
+| 50 | 6 | 5 | 0.394 | 0.056 | 7 |
+| 150 | 5 | 5 | 0.380 | 0.037 | 8 |
+| 100 | 6 | 5 | 0.379 | 0.039 | 9 |
+| 150 | 6 | 5 | 0.377 | 0.039 | 10 |
 
 The best Random Forest configuration used 100 trees, a maximum depth of 8 and a maximum of five candidate features at each split.
 
 This configuration achieved a mean cross-validation F1 of 0.439 and a standard deviation of 0.061.
 
-Best Random Forest Configuration
+#### Best Random Forest Configuration
 
-Parameter or metric
-
-Actual result
-
-n_estimators
-
-100
-
-max_depth
-
-8
-
-max_features
-
-5
-
-random_state
-
-42
-
-Mean CV F1
-
-0.439
-
-CV standard deviation
-
-0.061
-
-Parameter combinations
-
-45
-
-Cross-validation fits
-
-225
+| Parameter or metric | Actual result |
+| --- | --- |
+| n_estimators | 100 |
+| max_depth | 8 |
+| max_features | 5 |
+| random_state | 42 |
+| Mean CV F1 | 0.439 |
+| CV standard deviation | 0.061 |
+| Parameter combinations | 45 |
+| Cross-validation fits | 225 |
 
 The selected hyperparameters matched the reference configuration exactly.
 
 The mean F1 was slightly higher than the reference value of approximately 0.434, but the difference was within the accepted tolerance.
 
-B5(c). Cross-Validation Model Comparison
+#### B5(c). Cross-Validation Model Comparison
 
-Model
-
-Best hyperparameters
-
-Mean CV F1
-
-Standard deviation
-
-Logistic Regression
-
-C=100
-
-0.507
-
-0.035
-
-Random Forest
-
-n_estimators=100, max_depth=8, max_features=5
-
-0.439
-
-0.061
+| Model | Best hyperparameters | Mean CV F1 | Standard deviation |
+| --- | --- | --- | --- |
+| Logistic Regression | C=100 | 0.507 | 0.035 |
+| Random Forest | n_estimators=100, max_depth=8, max_features=5 | 0.439 | 0.061 |
 
 Logistic Regression achieved a higher mean cross-validation F1 than Random Forest, indicating better average churn prediction performance across the five folds.
 
@@ -2181,97 +1379,28 @@ However, this does not automatically make it the final production model because 
 
 The final model selection will therefore be based on validation business costs after threshold optimisation in B6.
 
-Reference Checkpoint Verification
+#### Reference Checkpoint Verification
 
-Checkpoint
-
-Reference
-
-Actual
-
-Logistic Regression best C
-
-100
-
-100
-
-Logistic Regression mean CV F1
-
-0.507
-
-0.507
-
-Logistic Regression standard deviation
-
-0.035
-
-0.035
-
-Random Forest best n_estimators
-
-100
-
-100
-
-Random Forest best max_depth
-
-8
-
-8
-
-Random Forest best max_features
-
-5
-
-5
-
-Random Forest mean CV F1
-
-Approximately 0.434
-
-0.439
-
-Random Forest standard deviation
-
-Approximately 0.060
-
-0.061
+| Checkpoint | Reference | Actual |
+| --- | --- | --- |
+| Logistic Regression best C | 100 | 100 |
+| Logistic Regression mean CV F1 | 0.507 | 0.507 |
+| Logistic Regression standard deviation | 0.035 | 0.035 |
+| Random Forest best n_estimators | 100 | 100 |
+| Random Forest best max_depth | 8 | 8 |
+| Random Forest best max_features | 5 | 5 |
+| Random Forest mean CV F1 | Approximately 0.434 | 0.439 |
+| Random Forest standard deviation | Approximately 0.060 | 0.061 |
 
 The selected hyperparameters matched the reference configurations, and both mean F1 scores were within the accepted tolerance.
 
-Total Hyperparameter Search Workload
+#### Total Hyperparameter Search Workload
 
-Model
-
-Parameter combinations
-
-CV folds
-
-Cross-validation fits
-
-Logistic Regression
-
-5
-
-5
-
-25
-
-Random Forest
-
-45
-
-5
-
-225
-
-Total
-
-50
-
-5
-
-250
+| Model | Parameter combinations | CV folds | Cross-validation fits |
+| --- | --- | --- | --- |
+| Logistic Regression | 5 | 5 | 25 |
+| Random Forest | 45 | 5 | 225 |
+| Total | 50 | 5 | 250 |
 
 A total of 250 cross-validation fits were completed.
 
@@ -2279,7 +1408,7 @@ After identifying the best parameters for each classifier, GridSearchCV refitted
 
 I used n_jobs=1 to keep execution straightforward in my Windows Python environment.
 
-Preventing Data Leakage During Cross-Validation
+#### Preventing Data Leakage During Cross-Validation
 
 I passed the complete model Pipeline to GridSearchCV rather than preprocessing the entire training dataset before starting cross-validation.
 
@@ -2293,7 +1422,7 @@ The external validation dataset was not used during the hyperparameter search, a
 
 The two best fitted pipelines were returned by the tuning function so that they can be reused during threshold selection without manually reconstructing the models.
 
-B5 Conclusion
+#### B5 Conclusion
 
 Hyperparameter tuning was successfully completed for Logistic Regression and Random Forest using five-fold stratified cross-validation and F1 scoring.
 
@@ -2305,279 +1434,18 @@ All required hyperparameter combinations were evaluated, and the reference check
 
 The next step is to optimise the classification threshold for each tuned model using business costs on the validation dataset before evaluating the selected approach on the held-out test dataset. 
 
-
-
-
-### B5. Cross-Validation and Hyperparameter Tuning
-
-I performed hyperparameter tuning for Logistic Regression and Random Forest using GridSearchCV with five-fold stratified cross-validation.
-
-#### Cross-Validation Configuration
-
-| Setting | Value |
-|---|---|
-| Method | StratifiedKFold |
-| Number of folds | 5 |
-| Shuffle | True |
-| Random state | 42 |
-| Scoring metric | F1 |
-| Training rows | 1440 |
-| Refit | True |
-
-Each fold contained 1,152 fitting rows and 288 internal validation rows.
-
-| Fold | Fitting rows | Validation rows | Fitting churners | Validation churners |
-|---:|---:|---:|---:|---:|
-| 1 | 1152 | 288 | 247 | 61 |
-| 2 | 1152 | 288 | 247 | 61 |
-| 3 | 1152 | 288 | 246 | 62 |
-| 4 | 1152 | 288 | 246 | 62 |
-| 5 | 1152 | 288 | 246 | 62 |
-
-#### Logistic Regression Hyperparameter Search
-
-I used LogisticRegression with max_iter=1000 and evaluated the following parameter grid:
-
-```python
-logistic_grid = {
-    "model__C": [0.01, 0.1, 1, 10, 100]
-}
-```
-
-| C | Mean CV F1 | Standard deviation | Rank |
-|---:|---:|---:|---:|
-| 100.000 | 0.507 | 0.035 | 1 |
-| 10.000 | 0.505 | 0.032 | 2 |
-| 1.000 | 0.503 | 0.029 | 3 |
-| 0.100 | 0.500 | 0.041 | 4 |
-| 0.010 | 0.415 | 0.032 | 5 |
-
-The best configuration was C=100, with a mean CV F1 of 0.507 and a standard deviation of 0.035.
-
-The results indicate that very strong regularisation reduced model performance, while the F1 scores for C values between 0.1 and 100 remained relatively close.
-
-#### Random Forest Hyperparameter Search
-
-I used RandomForestClassifier with random_state=42 and evaluated the following parameter grid:
-
-```python
-forest_grid = {
-    "model__n_estimators": [50, 100, 150],
-    "model__max_depth": [3, 4, 5, 6, 8],
-    "model__max_features": [3, 4, 5]
-}
-```
-
-#### Top 10 Random Forest Configurations
-
-| n_estimators | max_depth | max_features | Mean CV F1 | Standard deviation | Rank |
-|---:|---:|---:|---:|---:|---:|
-| 100 | 8 | 5 | 0.439 | 0.061 | 1 |
-| 50 | 8 | 5 | 0.425 | 0.065 | 2 |
-| 150 | 8 | 4 | 0.421 | 0.048 | 3 |
-| 150 | 8 | 5 | 0.420 | 0.055 | 4 |
-| 50 | 8 | 4 | 0.419 | 0.023 | 5 |
-| 100 | 8 | 4 | 0.414 | 0.050 | 6 |
-| 50 | 6 | 5 | 0.394 | 0.056 | 7 |
-| 150 |5
-
-5
-
-0.380
-
-0.037
-
-8
-
-100
-
-6
-
-5
-
-0.379
-
-0.039
-
-9
-
-150
-
-6
-
-5
-
-0.377
-
-0.039
-
-10
-
-The best Random Forest configuration used 100 trees, a maximum depth of 8 and five candidate features at each split.
-
-Best Model Comparison
-
-Model
-
-Best parameters
-
-Mean CV F1
-
-Standard deviation
-
-Logistic Regression
-
-C=100
-
-0.507
-
-0.035
-
-Random Forest
-
-n_estimators=100, max_depth=8, max_features=5
-
-0.439
-
-0.061
-
-Logistic Regression achieved a higher mean CV F1 and a lower standard deviation than the selected Random Forest configuration. Therefore, Logistic Regression demonstrated more consistent performance across the five folds.
-
-However, cross-validation F1 alone does not determine which model is most suitable for the retention desk because false negatives and false positives have different business costs.
-
-Reference Checkpoints
-
-Checkpoint
-
-Reference
-
-Actual
-
-Logistic Regression best C
-
-100
-
-100
-
-Logistic Regression mean CV F1
-
-0.507
-
-0.507
-
-Logistic Regression standard deviation
-
-0.035
-
-0.035
-
-Random Forest best n_estimators
-
-100
-
-100
-
-Random Forest best max_depth
-
-8
-
-8
-
-Random Forest best max_features
-
-5
-
-5
-
-Random Forest mean CV F1
-
-0.434
-
-0.439
-
-Random Forest standard deviation
-
-0.060
-
-0.061
-
-All selected hyperparameters matched the reference configuration. The small difference in Random Forest mean CV F1 was within the accepted tolerance.
-
-Hyperparameter Search Workload
-
-Model
-
-Parameter combinations
-
-CV folds
-
-CV fits
-
-Logistic Regression
-
-5
-
-5
-
-25
-
-Random Forest
-
-45
-
-5
-
-225
-
-Total
-
-50
-
-5
-
-250
-
-GridSearchCV completed 250 cross-validation fits and subsequently refitted each best pipeline on the complete training dataset.
-
-I passed the complete preprocessing and classification pipeline to GridSearchCV so that preprocessing statistics were learned independently inside each fold.
-
-The external validation and test datasets were not used during hyperparameter tuning.
-
-B6. Business Cost, Threshold Selection and Test Evaluation
+### B6. Business Cost, Threshold Selection and Test Evaluation
 
 After identifying the best hyperparameters for both models, I optimised their classification thresholds using the business costs specified in the project brief.
 
-B6(a). Business Cost Definition
+#### B6(a). Business Cost Definition
 
-Prediction outcome
-
-Description
-
-Cost in INR
-
-True positive
-
-Correctly identified churner
-
-0
-
-True negative
-
-Correctly identified retained subscriber
-
-0
-
-False positive
-
-Unnecessary retention offer
-
-300
-
-False negative
-
-Missed churner
-
-1200
+| Prediction outcome | Description | Cost in INR |
+| --- | --- | --- |
+| True positive | Correctly identified churner | 0 |
+| True negative | Correctly identified retained subscriber | 0 |
+| False positive | Unnecessary retention offer | 300 |
+| False negative | Missed churner | 1200 |
 
 The business cost was calculated using:
 
@@ -2589,789 +1457,99 @@ I evaluated 17 thresholds ranging from 0.10 to 0.90 in increments of 0.05 for ea
 
 A subscriber was classified as a potential churner when the predicted churn probability was greater than or equal to the selected threshold.
 
-Logistic Regression Validation Threshold Sweep
-
-Threshold
-
-TN
-
-FP
-
-FN
-
-TP
-
-Precision
-
-Recall
-
-F1
-
-Cost (INR)
-
-0.10
-
-199
-
-178
-
-10
-
-93
-
-0.343
-
-0.903
-
-0.497
-
-65400
-
-0.15
-
-241
-
-136
-
-17
-
-86
-
-0.387
-
-0.835
-
-0.529
-
-61200
-
-0.20
-
-265
-
-112
-
-19
-
-84
-
-0.429
-
-0.816
-
-0.562
-
-56400
-
-0.25
-
-287
-
-90
-
-28
-
-75
-
-0.455
-
-0.728
-
-0.560
-
-60600
-
-0.30
-
-300
-
-77
-
-32
-
-71
-
-0.480
-
-0.689
-
-0.566
-
-61500
-
-0.35
-
-313
-
-64
-
-36
-
-67
-
-0.511
-
-0.650
-
-0.573
-
-62400
-
-0.40
-
-328
-
-49
-
-41
-
-62
-
-0.559
-
-0.602
-
-0.579
-
-63900
-
-0.45
-
-339
-
-38
-
-46
-
-57
-
-0.600
-
-0.553
-
-0.576
-
-66600
-
-0.50
-
-348
-
-29
-
-53
-
-50
-
-0.633
-
-0.485
-
-0.549
-
-72300
-
-0.55
-
-354
-
-23
-
-57
-
-46
-
-0.667
-
-0.447
-
-0.535
-
-75300
-
-0.60
-
-360
-
-17
-
-62
-
-41
-
-0.707
-
-0.398
-
-0.509
-
-79500
-
-0.65
-
-365
-
-12
-
-64
-
-39
-
-0.765
-
-0.379
-
-0.506
-
-80400
-
-0.70
-
-367
-
-10
-
-69
-
-34
-
-0.773
-
-0.330
-
-0.463
-
-85800
-
-0.75
-
-370
-
-7
-
-72
-
-31
-
-0.816
-
-0.301
-
-0.440
-
-88500
-
-0.80
-
-375
-
-2
-
-76
-
-27
-
-0.931
-
-0.262
-
-0.409
-
-91800
-
-0.85
-
-377
-
-0
-
-82
-
-21
-
-1.000
-
-0.204
-
-0.339
-
-98400
-
-0.90
-
-377
-
-0
-
-91
-
-12
-
-1.000
-
-0.117
-
-0.209
-
-109200
+#### Logistic Regression Validation Threshold Sweep
+
+| Threshold | TN | FP | FN | TP | Precision | Recall | F1 | Cost (INR) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.10 | 199 | 178 | 10 | 93 | 0.343 | 0.903 | 0.497 | 65400 |
+| 0.15 | 241 | 136 | 17 | 86 | 0.387 | 0.835 | 0.529 | 61200 |
+| 0.20 | 265 | 112 | 19 | 84 | 0.429 | 0.816 | 0.562 | 56400 |
+| 0.25 | 287 | 90 | 28 | 75 | 0.455 | 0.728 | 0.560 | 60600 |
+| 0.30 | 300 | 77 | 32 | 71 | 0.480 | 0.689 | 0.566 | 61500 |
+| 0.35 | 313 | 64 | 36 | 67 | 0.511 | 0.650 | 0.573 | 62400 |
+| 0.40 | 328 | 49 | 41 | 62 | 0.559 | 0.602 | 0.579 | 63900 |
+| 0.45 | 339 | 38 | 46 | 57 | 0.600 | 0.553 | 0.576 | 66600 |
+| 0.50 | 348 | 29 | 53 | 50 | 0.633 | 0.485 | 0.549 | 72300 |
+| 0.55 | 354 | 23 | 57 | 46 | 0.667 | 0.447 | 0.535 | 75300 |
+| 0.60 | 360 | 17 | 62 | 41 | 0.707 | 0.398 | 0.509 | 79500 |
+| 0.65 | 365 | 12 | 64 | 39 | 0.765 | 0.379 | 0.506 | 80400 |
+| 0.70 | 367 | 10 | 69 | 34 | 0.773 | 0.330 | 0.463 | 85800 |
+| 0.75 | 370 | 7 | 72 | 31 | 0.816 | 0.301 | 0.440 | 88500 |
+| 0.80 | 375 | 2 | 76 | 27 | 0.931 | 0.262 | 0.409 | 91800 |
+| 0.85 | 377 | 0 | 82 | 21 | 1.000 | 0.204 | 0.339 | 98400 |
+| 0.90 | 377 | 0 | 91 | 12 | 1.000 | 0.117 | 0.209 | 109200 |
 
 The optimal Logistic Regression threshold was 0.20, with a minimum validation business cost of INR 56,400.
 
-Random Forest Validation Threshold Sweep
-
-Threshold
-
-TN
-
-FP
-
-FN
-
-TP
-
-Precision
-
-Recall
-
-F1
-
-Cost (INR)
-
-0.10
-
-141
-
-236
-
-5
-
-98
-
-0.293
-
-0.951
-
-0.449
-
-76800
-
-0.15
-
-209
-
-168
-
-11
-
-92
-
-0.354
-
-0.893
-
-0.507
-
-63600
-
-0.20
-
-251
-
-126
-
-15
-
-88
-
-0.411
-
-0.854
-
-0.555
-
-55800
-
-0.25
-
-284
-
-93
-
-22
-
-81
-
-0.466
-
-0.786
-
-0.585
-
-54300
-
-0.30
-
-308
-
-69
-
-27
-
-76
-
-0.524
-
-0.738
-
-0.613
-
-53100
-
-0.35
-
-325
-
-52
-
-36
-
-67
-
-0.563
-
-0.650
-
-0.604
-
-58800
-
-0.40
-
-339
-
-38
-
-39
-
-64
-
-0.627
-
-0.621
-
-0.624
-
-58200
-
-0.45
-
-349
-
-28
-
-48
-
-55
-
-0.663
-
-0.534
-
-0.591
-
-66000
-
-0.50
-
-361
-
-16
-
-59
-
-44
-
-0.733
-
-0.427
-
-0.540
-
-75600
-
-0.55
-
-366
-
-11
-
-72
-
-31
-
-0.738
-
-0.301
-
-0.428
-
-89700
-
-0.60
-
-374
-
-3
-
-83
-
-20
-
-0.870
-
-0.194
-
-0.317
-
-100500
-
-0.65
-
-376
-
-1
-
-89
-
-14
-
-0.933
-
-0.136
-
-0.237
-
-107100
-
-0.70
-
-377
-
-0
-
-91
-
-12
-
-1.000
-
-0.117
-
-0.209
-
-109200
-
-0.75
-
-377
-
-0
-
-99
-
-4
-
-1.000
-
-0.039
-
-0.075
-
-118800
-
-0.80
-
-377
-
-0
-
-102
-
-1
-
-1.000
-
-0.010
-
-0.019
-
-122400
-
-0.85
-
-377
-
-0
-
-102
-
-1
-
-1.000
-
-0.010
-
-0.019
-
-122400
-
-0.90
-
-377
-
-0
-
-103
-
-0
-
-0.000
-
-0.000
-
-0.000
-
-123600
+#### Random Forest Validation Threshold Sweep
+
+| Threshold | TN | FP | FN | TP | Precision | Recall | F1 | Cost (INR) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.10 | 141 | 236 | 5 | 98 | 0.293 | 0.951 | 0.449 | 76800 |
+| 0.15 | 209 | 168 | 11 | 92 | 0.354 | 0.893 | 0.507 | 63600 |
+| 0.20 | 251 | 126 | 15 | 88 | 0.411 | 0.854 | 0.555 | 55800 |
+| 0.25 | 284 | 93 | 22 | 81 | 0.466 | 0.786 | 0.585 | 54300 |
+| 0.30 | 308 | 69 | 27 | 76 | 0.524 | 0.738 | 0.613 | 53100 |
+| 0.35 | 325 | 52 | 36 | 67 | 0.563 | 0.650 | 0.604 | 58800 |
+| 0.40 | 339 | 38 | 39 | 64 | 0.627 | 0.621 | 0.624 | 58200 |
+| 0.45 | 349 | 28 | 48 | 55 | 0.663 | 0.534 | 0.591 | 66000 |
+| 0.50 | 361 | 16 | 59 | 44 | 0.733 | 0.427 | 0.540 | 75600 |
+| 0.55 | 366 | 11 | 72 | 31 | 0.738 | 0.301 | 0.428 | 89700 |
+| 0.60 | 374 | 3 | 83 | 20 | 0.870 | 0.194 | 0.317 | 100500 |
+| 0.65 | 376 | 1 | 89 | 14 | 0.933 | 0.136 | 0.237 | 107100 |
+| 0.70 | 377 | 0 | 91 | 12 | 1.000 | 0.117 | 0.209 | 109200 |
+| 0.75 | 377 | 0 | 99 | 4 | 1.000 | 0.039 | 0.075 | 118800 |
+| 0.80 | 377 | 0 | 102 | 1 | 1.000 | 0.010 | 0.019 | 122400 |
+| 0.85 | 377 | 0 | 102 | 1 | 1.000 | 0.010 | 0.019 | 122400 |
+| 0.90 | 377 | 0 | 103 | 0 | 0.000 | 0.000 | 0.000 | 123600 |
 
 The optimal Random Forest threshold was 0.30, with a minimum validation business cost of INR 53,100.
 
-B6(b). Optimal Validation Threshold Comparison
+#### B6(b). Optimal Validation Threshold Comparison
 
-Metric
-
-Logistic Regression
-
-Random Forest
-
-Optimal threshold
-
-0.20
-
-0.30
-
-True negatives
-
-265
-
-308
-
-False positives
-
-112
-
-69
-
-False negatives
-
-19
-
-27
-
-True positives
-
-84
-
-76
-
-Accuracy
-
-0.727
-
-0.800
-
-Precision
-
-0.429
-
-0.524
-
-Recall
-
-0.816
-
-0.738
-
-F1
-
-0.562
-
-0.613
-
-Business cost (INR)
-
-56400
-
-53100
+| Metric | Logistic Regression | Random Forest |
+| --- | --- | --- |
+| Optimal threshold | 0.20 | 0.30 |
+| True negatives | 265 | 308 |
+| False positives | 112 | 69 |
+| False negatives | 19 | 27 |
+| True positives | 84 | 76 |
+| Accuracy | 0.727 | 0.800 |
+| Precision | 0.429 | 0.524 |
+| Recall | 0.816 | 0.738 |
+| F1 | 0.562 | 0.613 |
+| Business cost (INR) | 56400 | 53100 |
 
 Random Forest achieved a lower validation business cost than Logistic Regression and was therefore selected as the final model before generating any test predictions.
 
 The selected Random Forest configuration was:
 
-Parameter
-
-Selected value
-
-n_estimators
-
-100
-
-max_depth
-
-8
-
-max_features
-
-5
-
-random_state
-
-42
-
-Classification threshold
-
-0.30
+| Parameter | Selected value |
+| --- | --- |
+| n_estimators | 100 |
+| max_depth | 8 |
+| max_features | 5 |
+| random_state | 42 |
+| Classification threshold | 0.30 |
 
 Both the model and classification threshold were locked before test evaluation.
 
 When threshold costs are equal, the implementation prefers higher recall, followed by the lower threshold.
 
-B6(c). Held-Out Test Evaluation
+#### B6(c). Held-Out Test Evaluation
 
 After completing model selection, I evaluated both tuned pipelines on the 480-row test dataset using their respective validation-selected thresholds.
 
 No model was refitted using validation or test rows.
 
-Logistic Regression Confusion Matrix
+#### Logistic Regression Confusion Matrix
 
 Threshold: 0.20
 
-Actual class
-
-Predicted retained
-
-Predicted churned
-
-Retained
-
-275
-
-102
-
-Churned
-
-17
-
-86
+| Actual class | Predicted retained | Predicted churned |
+| --- | --- | --- |
+| Retained | 275 | 102 |
+| Churned | 17 | 86 |
 
 Business cost:
 
@@ -3381,27 +1559,14 @@ False positive cost = 102 × 300 = INR 30,600
 
 Total cost = INR 51,000
 
-Random Forest Confusion Matrix
+#### Random Forest Confusion Matrix
 
 Threshold: 0.30
 
-Actual class
-
-Predicted retained
-
-Predicted churned
-
-Retained
-
-310
-
-67
-
-Churned
-
-29
-
-74
+| Actual class | Predicted retained | Predicted churned |
+| --- | --- | --- |
+| Retained | 310 | 67 |
+| Churned | 29 | 74 |
 
 Business cost:
 
@@ -3411,75 +1576,22 @@ False positive cost = 67 × 300 = INR 20,100
 
 Total cost = INR 54,900
 
-Final Test Model Comparison
+#### Final Test Model Comparison
 
-Metric
+| Metric | Logistic Regression | Random Forest |
+| --- | --- | --- |
+| Classification threshold | 0.20 | 0.30 |
+| True negatives | 275 | 310 |
+| False positives | 102 | 67 |
+| False negatives | 17 | 29 |
+| True positives | 86 | 74 |
+| Accuracy | 0.752 | 0.800 |
+| Precision | 0.457 | 0.525 |
+| Recall | 0.835 | 0.718 |
+| F1 | 0.591 | 0.607 |
+| Business cost (INR) | 51000 | 54900 |
 
-Logistic Regression
-
-Random Forest
-
-Classification threshold
-
-0.20
-
-0.30
-
-True negatives
-
-275
-
-310
-
-False positives
-
-102
-
-67
-
-False negatives
-
-17
-
-29
-
-True positives
-
-86
-
-74
-
-Accuracy
-
-0.752
-
-0.800
-
-Precision
-
-0.457
-
-0.525
-
-Recall
-
-0.835
-
-0.718
-
-F1
-
-0.591
-
-0.607
-
-Business cost (INR)
-
-51000
-
-54900
-
-Business Baseline Comparison
+#### Business Baseline Comparison
 
 The test dataset contains 103 churned subscribers and 377 retained subscribers.
 
@@ -3491,77 +1603,30 @@ If retention offers are sent to every subscriber, all 377 retained subscribers r
 
 Offer-everyone cost = 377 × 300 = INR 113,100
 
-Retention strategy
-
-Test business cost (INR)
-
-No retention action
-
-123600
-
-Offer everyone
-
-113100
-
-Tuned Logistic Regression
-
-51000
-
-Selected Random Forest
-
-54900
+| Retention strategy | Test business cost (INR) |
+| --- | --- |
+| No retention action | 123600 |
+| Offer everyone | 113100 |
+| Tuned Logistic Regression | 51000 |
+| Selected Random Forest | 54900 |
 
 The selected Random Forest model reduced the estimated business cost compared with both baseline strategies.
 
-Selected Model Business Impact
+#### Selected Model Business Impact
 
-Metric
-
-Actual result
-
-Selected model
-
-Random Forest
-
-Selected threshold
-
-0.30
-
-Test subscribers
-
-480
-
-Actual churners
-
-103
-
-Correctly identified churners
-
-74
-
-Missed churners
-
-29
-
-Unnecessary retention offers
-
-67
-
-Total retention alerts
-
-141
-
-Test business cost (INR)
-
-54900
-
-Savings against no action (INR)
-
-68700
-
-Cost reduction
-
-55.58%
+| Metric | Actual result |
+| --- | --- |
+| Selected model | Random Forest |
+| Selected threshold | 0.30 |
+| Test subscribers | 480 |
+| Actual churners | 103 |
+| Correctly identified churners | 74 |
+| Missed churners | 29 |
+| Unnecessary retention offers | 67 |
+| Total retention alerts | 141 |
+| Test business cost (INR) | 54900 |
+| Savings against no action (INR) | 68700 |
+| Cost reduction | 55.58% |
 
 Cost savings = 123600 − 54900 = INR 68,700
 
@@ -3569,117 +1634,36 @@ Percentage cost reduction = (68700 / 123600) × 100 = 55.58%
 
 These savings represent estimated reductions in misclassification costs under the assumptions of the project, rather than actual realised financial savings.
 
-Reference Checkpoint Verification
+#### Reference Checkpoint Verification
 
-Checkpoint
-
-Reference
-
-Actual
-
-Logistic Regression optimal threshold
-
-0.20
-
-0.20
-
-Random Forest optimal threshold
-
-0.30
-
-0.30
-
-Logistic Regression validation cost (INR)
-
-56400
-
-56400
-
-Random Forest validation cost (INR)
-
-51900
-
-53100
-
-Logistic Regression test cost (INR)
-
-51000
-
-51000
-
-Random Forest test cost (INR)
-
-54600
-
-54900
-
-Random Forest test precision
-
-0.529
-
-0.525
-
-Random Forest test recall
-
-0.718
-
-0.718
-
-Random Forest test F1
-
-0.609
-
-0.607
+| Checkpoint | Reference | Actual |
+| --- | --- | --- |
+| Logistic Regression optimal threshold | 0.20 | 0.20 |
+| Random Forest optimal threshold | 0.30 | 0.30 |
+| Logistic Regression validation cost (INR) | 56400 | 56400 |
+| Random Forest validation cost (INR) | 51900 | 53100 |
+| Logistic Regression test cost (INR) | 51000 | 51000 |
+| Random Forest test cost (INR) | 54600 | 54900 |
+| Random Forest test precision | 0.529 | 0.525 |
+| Random Forest test recall | 0.718 | 0.718 |
+| Random Forest test F1 | 0.609 | 0.607 |
 
 The optimal thresholds matched the reference values exactly.
 
 The Random Forest validation cost differed from the reference by INR 1,200, while its test cost differed by INR 300. These differences were within the accepted tolerances.
 
-Acceptance Criteria
+#### Acceptance Criteria
 
-Criterion
-
-Required
-
-Actual
-
-Result
-
-Maximum test cost (INR)
-
-74160
-
-54900
-
-Pass
-
-Minimum test recall
-
-0.55
-
-0.718
-
-Pass
-
-Minimum test F1
-
-0.50
-
-0.607
-
-Pass
-
-Minimum cost reduction
-
-40%
-
-55.58%
-
-Pass
+| Criterion | Required | Actual | Result |
+| --- | --- | --- | --- |
+| Maximum test cost (INR) | 74160 | 54900 | Pass |
+| Minimum test recall | 0.55 | 0.718 | Pass |
+| Minimum test F1 | 0.50 | 0.607 | Pass |
+| Minimum cost reduction | 40% | 55.58% | Pass |
 
 All mandatory acceptance criteria were satisfied.
 
-Final Model Selection Justification
+#### Final Model Selection Justification
 
 I selected Random Forest with a threshold of 0.30 because its validation business cost of INR 53,100 was lower than the Logistic Regression validation cost of INR 56,400.
 
@@ -3689,7 +1673,7 @@ While Logistic Regression achieved a lower cost on the held-out test dataset, I 
 
 The selected Random Forest satisfied all mandatory acceptance criteria, reduced estimated business costs by 55.58% compared with taking no action, and can be explained using feature importance.
 
-Preventing Data Leakage
+#### Preventing Data Leakage
 
 All preprocessing and model parameters were learned using the training dataset only.
 
@@ -3701,7 +1685,7 @@ The final model and threshold were locked before generating test predictions.
 
 No model parameters or classification thresholds were modified based on test results.
 
-B6 Conclusion
+#### B6 Conclusion
 
 Business cost-based threshold selection successfully identified Random Forest with a threshold of 0.30 as the final retention model.
 
