@@ -48,14 +48,52 @@ The NumPy version installed on my system is slightly different from the referenc
 
 The following commands can be used to set up the project from its root folder in Windows PowerShell.
 
-```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python generate_data.py
 python scripts/audit_data.py
 python scripts/clean_subscribers.py
-```
+python scripts/clean_recharges.py
+python scripts/build_database.py
+python scripts/run_queries.py
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 ## Part A - Data Foundation
 
@@ -463,3 +501,567 @@ The original raw files were kept unchanged.
 No originally missing values were imputed in Part A. Subscriber feature imputation will be performed inside the Part B machine learning pipeline using training data only to avoid data leakage.
 
 The three cleaned tables are now ready to be stored in SQLite for further analysis.
+
+
+### A5. SQLite Database and SQL Analysis
+
+After cleaning the subscriber and recharge datasets, I wanted to store the three tables in one database so that they could be queried together without repeatedly loading and merging separate CSV files.
+
+I used SQLite because it is included with Python and does not require a separate database server.
+
+#### Database Creation
+
+The database creation script is available in `scripts/build_database.py`.
+
+I used pandas to load the three cleaned CSV files and the to_sql() method to store them in SQLite.
+
+The database was created at `data/tataplay.db`.
+
+| Database information | Value |
+|---|---|
+| Database engine | SQLite |
+| SQLite version | 3.49.1 |
+| Database file | data/tataplay.db |
+| Number of tables | 3 |
+| Integrity check | ok |
+
+The following tables were created successfully.
+
+| Table | Number of records | Identifier |
+|---|---:|---|
+| plans | 6 | plan_id |
+| subscribers | 2400 | subscriber_id |
+| recharges | 12985 | recharge_id |
+
+The subscribers table is connected to the plans table through plan_id, while the recharges table is connected to the subscribers table through subscriber_id.
+
+Before creating the database, I checked that the identifiers were unique and that every subscriber and recharge record had a valid corresponding reference.
+
+I also created unique indexes on the identifier columns and additional indexes on the columns used frequently in joins.
+
+#### Missing Value Verification
+
+I checked the database after importing the cleaned tables to make sure that missing values had not been accidentally replaced during the import process.
+
+| Column | Missing values in SQLite |
+|---|---:|
+| age | 104 |
+| payment_mode | 114 |
+| next_cycle_recharge_inr | 514 |
+
+The missing values were preserved as SQL NULL values.
+
+The SQLite integrity check returned ok, confirming that no database integrity problems were detected.
+
+#### Executing the SQL Queries
+
+All four SQL queries are stored in `sql/queries.sql`.
+
+I created a separate Python script, `scripts/run_queries.py`, to read and execute these queries using sqlite3 and pandas.
+
+The following commands create the database and execute the queries:
+
+```powershell
+python scripts/build_database.py
+python scripts/run_queries.py
+```
+
+### Q1. Revenue by Subscription Plan
+
+The first query calculates how much revenue each subscription plan generated.
+
+I used INNER JOIN to combine the recharge, subscriber and plan tables. Only successful recharges were included because failed and pending transactions do not represent confirmed revenue.
+
+The results were grouped by plan name and sorted from the highest revenue to the lowest.
+
+Plan name
+
+Total revenue (INR)
+
+Average recharge (INR)
+
+Distinct subscribers
+
+Premium
+
+1471199
+
+860.35
+
+339
+
+Standard
+
+1323622
+
+492.60
+
+559
+
+Standard HD
+
+1283471
+
+645.61
+
+407
+
+Premium Plus
+
+1262398
+
+1075.30
+
+228
+
+Basic
+
+782554
+
+326.61
+
+493
+
+Basic Lite
+
+334329
+
+224.83
+
+298
+
+The total revenue across all six plans was INR 6,457,573.
+
+Premium generated the highest total revenue, contributing INR 1,471,199. However, Premium Plus had the highest average recharge amount of INR 1,075.30.
+
+Standard had the largest number of subscribers with at least one successful recharge, at 559.
+
+Verification Using Pandas
+
+To independently verify the SQL result, I merged the three cleaned datasets using pandas and grouped the successful recharge records by plan name.
+
+I selected the Premium plan for comparison.
+
+Metric
+
+SQL result
+
+Pandas result
+
+Total revenue (INR)
+
+1471199
+
+1471199
+
+Average recharge (INR)
+
+860.35
+
+860.35
+
+Distinct subscribers
+
+339
+
+339
+
+Both methods produced the same values.
+
+All six plan results matched the reference checkpoints exactly.
+
+Q2. Subscribers Who Never Successfully Recharged
+
+The second query identifies subscribers who do not have any successful recharge transactions in the available observation period.
+
+I used LEFT JOIN between subscribers and successful recharges, followed by an IS NULL condition on recharge_id.
+
+Metric
+
+Result
+
+Subscribers without successful recharges
+
+76
+
+Subscribers with zero tenure among them
+
+68
+
+Subscribers with non-zero tenure among them
+
+8
+
+Most subscribers in this group have zero months of tenure, which explains why they may not have completed their first recharge yet.
+
+The first five matching records are shown below.
+
+Subscriber ID
+
+City
+
+Plan ID
+
+Tenure months
+
+TP00023
+
+Hyderabad
+
+P01
+
+0
+
+TP00030
+
+Mumbai
+
+P02
+
+0
+
+TP00054
+
+Delhi
+
+P04
+
+0
+
+TP00056
+
+Mumbai
+
+P04
+
+0
+
+TP00061
+
+Hyderabad
+
+P05
+
+0
+
+Why LEFT JOIN Instead of INNER JOIN?
+
+An INNER JOIN would return only subscribers who have a matching successful recharge and would silently exclude the 76 subscribers without one. A LEFT JOIN keeps all subscribers, allowing the unmatched records to be identified using the IS NULL condition.
+
+Both reference checkpoints matched exactly.
+
+Q3. Ranking Subscribers Within Each City
+
+The third query calculates the total successful recharge amount for each subscriber and ranks subscribers within their respective cities.
+
+I used three SQL window functions to understand how each one handles subscribers with equal spending amounts.
+
+RANK() assigns the same rank to equal values and skips the following ranks.
+
+DENSE_RANK() assigns the same rank to equal values without skipping ranks.
+
+ROW_NUMBER() assigns a separate sequential number to every record.
+
+For ROW_NUMBER(), subscriber_id was used as an additional sorting column to make the order consistent when spending amounts were equal.
+
+Top Spender Counts by City
+
+City
+
+RANK = 1
+
+DENSE_RANK = 1
+
+ROW_NUMBER = 1
+
+Bengaluru
+
+10
+
+10
+
+1
+
+Chennai
+
+10
+
+10
+
+1
+
+Delhi
+
+5
+
+5
+
+1
+
+Hyderabad
+
+5
+
+5
+
+1
+
+Kolkata
+
+2
+
+2
+
+1
+
+Mumbai
+
+6
+
+6
+
+1
+
+Pune
+
+4
+
+4
+
+1
+
+The results show that several subscribers share the highest spending amount within the same city.
+
+Using ROW_NUMBER() would return only one subscriber per city, even when multiple subscribers have the same highest spending amount.
+
+First Four Ranked Subscribers in Kolkata
+
+Subscriber ID
+
+Total spending (INR)
+
+RANK
+
+DENSE_RANK
+
+ROW_NUMBER
+
+TP00074
+
+6876
+
+1
+
+1
+
+1
+
+TP00917
+
+6876
+
+1
+
+1
+
+2
+
+TP00143
+
+6582
+
+3
+
+2
+
+3
+
+TP01355
+
+6582
+
+3
+
+2
+
+4
+
+The Kolkata results clearly demonstrate the difference between the three ranking functions.
+
+The first two subscribers both spent INR 6,876. RANK() assigns both of them rank 1 and then skips to rank 3. DENSE_RANK() assigns both rank 1 and continues with rank 2.
+
+Choosing the Appropriate Ranking Function
+
+For identifying all top spenders in each city, I would use RANK() because it includes tied winners; DENSE_RANK() also gives the same correct list when filtering for rank 1, whereas ROW_NUMBER() would incorrectly exclude additional subscribers tied for first place.
+
+All city ranking counts and the first four Kolkata records matched the reference checkpoints exactly.
+
+Q4. Running Recharge Total for TP00010
+
+The final query calculates the cumulative successful recharge amount for subscriber TP00010.
+
+I used SUM(amount_inr) as a window function and ordered the transactions by recharge_date and recharge_id.
+
+This allows each transaction amount to be added to the total of the preceding successful transactions without combining the rows into a single record.
+
+Recharge ID
+
+Recharge date
+
+Amount (INR)
+
+Running total (INR)
+
+R000053
+
+2025-10-15
+
+498
+
+498
+
+R000055
+
+2025-12-15
+
+498
+
+996
+
+R000056
+
+2026-01-15
+
+498
+
+1494
+
+R000057
+
+2026-02-15
+
+498
+
+1992
+
+R000058
+
+2026-03-13
+
+498
+
+2490
+
+Subscriber TP00010 completed five successful recharge transactions during the available observation period.
+
+Each successful recharge was worth INR 498, and the final running total was INR 2,490.
+
+Both the transaction count and the final running total matched the reference checkpoints exactly.
+
+Part A - Final Checkpoint Summary
+
+Task
+
+Description
+
+Validation result
+
+A1
+
+Environment setup and data generation
+
+Passed
+
+A2
+
+Raw data audit
+
+Passed
+
+A3
+
+Subscriber data cleaning
+
+Passed
+
+A4
+
+Recharge data cleaning
+
+Passed
+
+A5
+
+Database creation and SQL analysis
+
+Passed
+
+Part A Conclusion
+
+Part A helped me understand why data preparation is important before building machine learning models.
+
+The raw datasets contained duplicate records, inconsistent spellings, invalid ages, incorrectly formatted recharge amounts and transactions that could not be connected to valid subscribers.
+
+After cleaning, the subscriber dataset contains 2,400 unique subscribers and the recharge dataset contains 12,985 valid recharge records. The plans table contains six subscription plans and was kept unchanged.
+
+All three tables were successfully stored in SQLite, and all four SQL queries produced the expected results.
+
+No originally missing values were imputed during Part A. In Part B, feature imputation will be performed inside the machine learning pipeline using training data only to prevent data leakage.
+
+The generated SQLite database is excluded from Git because the project requires a text-only repository. It can be recreated locally by running the database creation script.
+
+The cleaned datasets and SQLite database now provide the data foundation needed for churn prediction, customer segmentation, revenue prediction and the support copilot in the remaining parts of the project.
+
+
+
+
+
+
+## Part B - Churn Prediction You Can Trust
+
+### B1. Problem Framing
+
+After completing the data cleaning and SQL analysis in Part A, the next step is to understand which subscribers are likely to cancel their subscriptions.
+
+The aim of this part is to build a machine learning model that predicts subscriber churn in April 2026 using information available up to 31 March 2026.
+
+Before selecting a machine learning algorithm, I considered the business problem, the people who would use the predictions and the consequences of incorrect predictions.
+
+| Framing question | Answer |
+|---|---|
+| What decision does the prediction support? | It helps identify subscribers who should be prioritised for retention efforts before they cancel their subscriptions. |
+| Who acts on the prediction, and what do they do differently? | The retention desk uses the predicted churn risk to prioritise customer calls, investigate service problems and consider suitable retention offers according to company policy. |
+| What is the exact target column? | The target column is `churned`, where 1 represents a subscriber who leaves and 0 represents a subscriber who stays. |
+| Is the target a number, category or absent? | The target is a binary category represented by the numbers 0 and 1. Therefore, this is a supervised binary classification problem rather than a regression problem. |
+| What does a wrong prediction cost? | Missing a subscriber who eventually leaves costs INR 1,200 in lost revenue. Making an unnecessary retention offer to a subscriber who would have stayed costs INR 300. |
+
+#### Class Balance
+
+The cleaned subscriber dataset contains 2,400 records.
+
+| Subscriber status | Target value | Count | Percentage |
+|---|---:|---:|---:|
+| Retained | 0 | 1886 | 78.58% |
+| Churned | 1 | 514 | 21.42% |
+| Total | | 2400 | 100.00% |
+
+The churn rate is 21.42%, which matches the reference checkpoint provided in the project brief.
+
+There are considerably more retained subscribers than churned subscribers. Because of this imbalance, accuracy alone may not provide a useful picture of model performance.
+
+For example, a model that predicts every subscriber will stay could achieve relatively high accuracy without identifying a single churner.
+
+#### Business Cost of Incorrect Predictions
+
+| Prediction error | Meaning | Cost (INR) |
+|---|---|---:|
+| False negative | A subscriber who actually leaves is predicted to stay. | 1200 |
+| False positive | A subscriber who would have stayed receives an unnecessary retention offer. | 300 |
+
+The total cost will be calculated as:
+
+`Total cost = (1200 × FN) + (300 × FP)`
+
+Missing an actual churner is four times more expensive than making an unnecessary retention offer.
+
+For this reason, I will evaluate the models using precision, recall, F1-score and business cost rather than relying only on accuracy. The alert threshold will be selected using validation data to minimise the specified business cost.
