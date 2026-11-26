@@ -207,9 +207,195 @@ def run_leakage_experiment(train, validation):
 
     return results
 
+def verify_preprocessing(modelling, train, validation):
+    """Verify preprocessing statistics learned from training data."""
+
+    print("\n" + "=" * 65)
+    print("PART B3 - PREPROCESS WITHOUT LEAKAGE")
+    print("=" * 65)
+
+    X_train = train[FEATURES]
+    X_validation = validation[FEATURES]
+
+    # Create the same preprocessor used by the model pipelines
+    preprocessor = build_preprocessor(
+        NUMERIC_FEATURES,
+        CATEGORICAL_FEATURES
+    )
+
+    print("\nBEFORE PREPROCESSING")
+
+    print("Training input shape:", X_train.shape)
+    print("Validation input shape:", X_validation.shape)
+
+    print("\nTraining missing values:")
+
+    missing_before = X_train.isna().sum()
+
+    print(
+        missing_before[missing_before > 0].to_string()
+    )
+
+    # Fit exclusively on training rows
+    X_train_transformed = preprocessor.fit_transform(
+        X_train
+    )
+
+    # Transform validation using existing training statistics
+    X_validation_transformed = preprocessor.transform(
+        X_validation
+    )
+
+    # Retrieve transformed feature names
+    feature_names = preprocessor.get_feature_names_out()
+
+    print("\nAFTER PREPROCESSING")
+
+    print(
+        "Training transformed shape:",
+        X_train_transformed.shape
+    )
+
+    print(
+        "Validation transformed shape:",
+        X_validation_transformed.shape
+    )
+
+    print("Total output columns:", len(feature_names))
+
+    # Retrieve fitted numeric preprocessing steps
+    numeric_pipeline = preprocessor.named_transformers_[
+        "num"
+    ]
+
+    imputer = numeric_pipeline.named_steps["imputer"]
+    scaler = numeric_pipeline.named_steps["scaler"]
+
+    # Find the positions of age and tenure_months
+    age_index = NUMERIC_FEATURES.index("age")
+
+    tenure_index = NUMERIC_FEATURES.index(
+        "tenure_months"
+    )
+
+    # Read statistics directly from fitted transformers
+    learned_median_age = imputer.statistics_[age_index]
+
+    learned_tenure_mean = scaler.mean_[tenure_index]
+
+    full_data_tenure_mean = modelling[
+        "tenure_months"
+    ].mean()
+
+    print("\nLEARNED PREPROCESSING STATISTICS")
+
+    print(
+        f"Median age learned by imputer: "
+        f"{learned_median_age:.1f}"
+    )
+
+    print(
+        f"Tenure mean learned by scaler: "
+        f"{learned_tenure_mean:.2f}"
+    )
+
+    print(
+        f"Full-data tenure mean: "
+        f"{full_data_tenure_mean:.2f}"
+    )
+
+    # Inspect the fitted categorical transformers
+    categorical_pipeline = preprocessor.named_transformers_[
+        "cat"
+    ]
+
+    categorical_imputer = categorical_pipeline.named_steps[
+        "imputer"
+    ]
+
+    encoder = categorical_pipeline.named_steps["encoder"]
+
+    print("\nCATEGORICAL IMPUTATION STATISTICS")
+
+    for feature, value in zip(
+        CATEGORICAL_FEATURES,
+        categorical_imputer.statistics_
+    ):
+        print(f"{feature}: {value}")
+
+    print("\nONE-HOT ENCODING CATEGORY COUNTS")
+
+    for feature, categories in zip(
+        CATEGORICAL_FEATURES,
+        encoder.categories_
+    ):
+        print(f"{feature}: {len(categories)} categories")
+
+    print("\nTRANSFORMED FEATURE NAMES")
+
+    for number, name in enumerate(feature_names, start=1):
+        print(f"{number:2}. {name}")
+
+    # Convert sparse matrices to dense arrays if necessary
+    if hasattr(X_train_transformed, "toarray"):
+        X_train_transformed = (
+            X_train_transformed.toarray()
+        )
+
+    if hasattr(X_validation_transformed, "toarray"):
+        X_validation_transformed = (
+            X_validation_transformed.toarray()
+        )
+
+    # Verify that no missing or infinite values remain
+    train_missing = np.isnan(
+        X_train_transformed
+    ).sum()
+
+    validation_missing = np.isnan(
+        X_validation_transformed
+    ).sum()
+
+    print("\nMISSING VALUE VERIFICATION")
+
+    print(
+        "Training missing values after transform:",
+        train_missing
+    )
+
+    print(
+        "Validation missing values after transform:",
+        validation_missing
+    )
+
+    assert train_missing == 0
+    assert validation_missing == 0
+
+    assert np.isfinite(X_train_transformed).all()
+    assert np.isfinite(X_validation_transformed).all()
+
+    assert X_train_transformed.shape[1] == 31
+    assert X_validation_transformed.shape[1] == 31
+
+    assert len(feature_names) == 31
+
+    print("\nAll preprocessing validation checks passed.")
+
+    print("Imputer fitted on training rows only.")
+    print("Scaler fitted on training rows only.")
+    print("Encoder fitted on training rows only.")
+    print("Validation rows were transformed without refitting.")
+    print("Test rows were not used for preprocessing.")
+
+    print("\nPreprocessing verification completed.")
+
+
+
+
+
 
 def main():
-
+    
     print("=" * 65)
     print("PART B2(c) - DATA LEAKAGE EXPERIMENT")
     print("=" * 65)
@@ -223,9 +409,17 @@ def main():
     print("\nTraining rows:", len(train))
     print("Validation rows:", len(validation))
 
+    # B2(c) - Data leakage experiment
     run_leakage_experiment(train, validation)
 
     print("\nLeakage experiment completed.")
+
+    # B3 - Preprocessing verification
+    verify_preprocessing(
+        modelling,
+        train,
+        validation
+    )
 
 
 if __name__ == "__main__":

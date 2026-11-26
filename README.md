@@ -1420,3 +1420,169 @@ The modelling table was successfully constructed without removing any subscriber
 The leakage experiment demonstrated that using future information can make a model appear significantly more accurate than it would be in an actual prediction scenario.
 
 The next step is to verify the preprocessing pipeline and examine the statistics learned exclusively from the training dataset.
+
+
+
+
+
+### B3. Preprocessing Without Leakage
+
+The cleaned modelling dataset still contains missing values and categorical features that need to be converted into a suitable format before training machine learning models.
+
+Instead of performing preprocessing on the complete dataset, I created a reusable preprocessing pipeline that learns its statistics from the training dataset only.
+
+The implementation is available in `scripts/churn_prediction.py`.
+
+#### Preprocessing Strategy
+
+I used a ColumnTransformer to apply different preprocessing operations to numeric and categorical features.
+
+| Feature type | First operation | Second operation |
+|---|---|---|
+| Numeric | SimpleImputer with median strategy | StandardScaler |
+| Categorical | SimpleImputer with most_frequent strategy | OneHotEncoder with handle_unknown="ignore" |
+
+Median imputation replaces missing numeric values using the median learned from the training dataset. I used the median because it is less sensitive to unusually large or small values than the mean.
+
+StandardScaler brings numeric features to a comparable scale, which is particularly useful for models such as logistic regression.
+
+For categorical features, missing values are replaced using the most frequently occurring category in the training dataset.
+
+OneHotEncoder converts categorical values into separate numeric indicator columns. The handle_unknown="ignore" setting allows the pipeline to handle previously unseen categories during prediction.
+
+#### Missing Values Before Preprocessing
+
+Before fitting the preprocessor, the training dataset contained missing values in three features.
+
+| Feature | Missing values in training |
+|---|---:|
+| age | 66 |
+| recency_days | 43 |
+| payment_mode | 62 |
+| Total | 171 |
+
+These missing values were handled inside the preprocessing pipeline rather than modifying the cleaned CSV files.
+
+#### Dataset Dimensions Before and After Preprocessing
+
+| Dataset | Rows | Original features | Transformed features |
+|---|---:|---:|---:|
+| Training | 1440 | 16 | 31 |
+| Validation | 480 | 16 | 31 |
+
+The number of rows remained unchanged. The number of columns increased from 16 to 31 because categorical features were expanded using one-hot encoding.
+
+#### Learned Numeric Preprocessing Statistics
+
+I retrieved the learned statistics directly from the fitted SimpleImputer and StandardScaler objects.
+
+| Statistic | Reference | Actual |
+|---|---:|---:|
+| Median age learned by the imputer | 38.0 | 38.0 |
+| Mean tenure_months learned by the scaler | 22.65 | 22.65 |
+| Full-data mean tenure_months | 22.46 | 22.46 |
+
+All three statistics matched the reference values.
+
+The training tenure mean differs from the full-data tenure mean because the training subset contains a slightly different distribution of subscriber tenure compared with the complete dataset.
+
+The full-data mean was calculated only for comparison and was not used to fit the scaler.
+
+#### Learned Categorical Imputation Statistics
+
+The most frequent categorical values learned from the training dataset are shown below.
+
+| Feature | Most frequent training value |
+|---|---|
+| city | Mumbai |
+| plan_id | P03 |
+| payment_mode | UPI |
+| auto_renew | No |
+
+For example, missing payment_mode values are replaced with UPI because it is the most frequently occurring payment mode in the training dataset.
+
+#### One-Hot Encoding Results
+
+| Feature group | Output columns |
+|---|---:|
+| Numeric features | 12 |
+| city | 7 |
+| plan_id | 6 |
+| payment_mode | 4 |
+| auto_renew | 2 |
+| Total | 31 |
+
+The four categorical input features produced 19 encoded columns. Combined with the 12 numeric features, the final transformed dataset contains 31 features.
+
+#### Transformed Feature Names
+
+I retrieved the transformed feature names using get_feature_names_out().
+
+| No. | Transformed feature |
+|---:|---|
+| 1 | num__tenure_months |
+| 2 | num__age |
+| 3 | num__add_on_count |
+| 4 | num__monthly_recharge_inr |
+| 5 | num__hours_watched_per_week |
+| 6 | num__hd_hours_per_week |
+| 7 | num__sports_hours_per_week |
+| 8 | num__channels_watched |
+| 9 | num__support_calls_90d |
+| 10 | num__n_success_6m |
+| 11 | num__n_failed_6m |
+| 12 | num__recency_days |
+| 13 | cat__city_Bengaluru |
+| 14 | cat__city_Chennai |
+| 15 | cat__city_Delhi |
+| 16 | cat__city_Hyderabad |
+| 17 | cat__city_Kolkata |
+| 18 | cat__city_Mumbai |
+| 19 | cat__city_Pune |
+| 20 | cat__plan_id_P01 |
+| 21 | cat__plan_id_P02 |
+| 22 | cat__plan_id_P03 |
+| 23 | cat__plan_id_P04 |
+| 24 | cat__plan_id_P05 |
+| 25 | cat__plan_id_P06 |
+| 26 | cat__payment_mode_Card |
+| 27 | cat__payment_mode_Cash |
+| 28 | cat__payment_mode_NetBanking |
+| 29 | cat__payment_mode_UPI |
+| 30 | cat__auto_renew_No |
+| 31 | cat__auto_renew_Yes |
+
+These feature names will be useful when interpreting model coefficients and Random Forest feature importance in the later tasks.
+
+#### Missing Value Verification
+
+After preprocessing, I checked both the training and validation feature matrices for missing and infinite values.
+
+| Dataset | Missing values after transformation | Validation result |
+|---|---:|---|
+| Training | 0 | Passed |
+| Validation | 0 | Passed |
+
+Both transformed matrices contained only finite numeric values.
+
+I also included assertions in the Python script to confirm that no missing values remained and that the number of transformed columns was exactly 31.
+
+#### Preventing Preprocessing Leakage
+
+The imputer, scaler and encoder were fitted exclusively on the 1,440 training rows.
+
+The validation dataset was transformed using the statistics already learned from the training dataset without fitting the preprocessor again.
+
+The test dataset was not used to fit or verify the preprocessing pipeline.
+
+All subsequent models will use a Pipeline containing the same preprocessing strategy so that preprocessing remains connected to model training, including during cross-validation.
+
+#### B3 Conclusion
+
+The preprocessing pipeline successfully converted the original 16 input features into 31 numeric features without leaving any missing values.
+
+The learned median age, training tenure mean and full-data tenure mean matched the reference checkpoints exactly.
+
+The original cleaned datasets were kept unchanged, and no preprocessing statistics were learned from validation or test rows.
+
+The next step is to compare baseline and machine learning models and examine how increasing model complexity affects overfitting.
