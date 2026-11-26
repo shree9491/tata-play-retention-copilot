@@ -4,6 +4,7 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
+from sklearn.model_selection import StratifiedKFold, GridSearchCV
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
@@ -26,6 +27,266 @@ from churn_features import (
     LEAKAGE_COLUMNS,
     RANDOM_STATE
 )
+
+def run_hyperparameter_tuning(train):
+    """Tune Logistic Regression and Random Forest using training-only CV."""
+
+    print("\n" + "=" * 65)
+    print("PART B5 - CROSS-VALIDATION AND HYPERPARAMETER TUNING")
+    print("=" * 65)
+
+    X_train = train[FEATURES]
+    y_train = train[TARGET]
+
+    assert not set(FEATURES).intersection(LEAKAGE_COLUMNS)
+
+    # Five-fold stratified cross-validation
+    cv = StratifiedKFold(
+        n_splits=5,
+        shuffle=True,
+        random_state=RANDOM_STATE
+    )
+
+    print("\nCROSS-VALIDATION CONFIGURATION")
+    print("Training rows:", len(X_train))
+    print("Number of folds:", cv.n_splits)
+    print("Shuffle:", cv.shuffle)
+    print("Random state:", cv.random_state)
+    print("Scoring metric: F1")
+
+    # Verify fold distribution
+    fold_results = []
+
+    for fold, (fit_idx, val_idx) in enumerate(
+        cv.split(X_train, y_train),
+        start=1
+    ):
+        fold_results.append({
+            "fold": fold,
+            "fit_rows": len(fit_idx),
+            "validation_rows": len(val_idx),
+            "fit_churners": int(
+                y_train.iloc[fit_idx].sum()
+            ),
+            "validation_churners": int(
+                y_train.iloc[val_idx].sum()
+            )
+        })
+
+    fold_table = pd.DataFrame(fold_results)
+
+    print("\nCROSS-VALIDATION FOLD DISTRIBUTION")
+    print(fold_table.to_string(index=False))
+
+    # ----------------------------------------
+    # 1. Logistic Regression tuning
+    # ----------------------------------------
+
+    print("\n1. LOGISTIC REGRESSION GRID SEARCH")
+
+    logistic_pipeline = build_model_pipeline(
+        LogisticRegression(max_iter=1000)
+    )
+
+    logistic_grid = {
+        "model__C": [0.01, 0.1, 1, 10, 100]
+    }
+
+    logistic_search = GridSearchCV(
+        estimator=logistic_pipeline,
+        param_grid=logistic_grid,
+        scoring="f1",
+        cv=cv,
+        refit=True,
+        n_jobs=1,
+        verbose=1,
+        error_score="raise"
+    )
+
+    logistic_search.fit(X_train, y_train)
+
+    logistic_best_index = logistic_search.best_index_
+
+    logistic_mean_f1 = logistic_search.best_score_
+
+    logistic_std_f1 = logistic_search.cv_results_[
+        "std_test_score"
+    ][logistic_best_index]
+
+    print("\nBEST LOGISTIC REGRESSION PARAMETERS")
+    print(logistic_search.best_params_)
+
+    print(f"Mean CV F1: {logistic_mean_f1:.3f}")
+    print(f"Standard deviation: {logistic_std_f1:.3f}")
+
+    logistic_results = pd.DataFrame(
+        logistic_search.cv_results_
+    )
+
+    logistic_table = logistic_results[[
+        "param_model__C",
+        "mean_test_score",
+        "std_test_score",
+        "rank_test_score"
+    ]].rename(columns={
+        "param_model__C": "C",
+        "mean_test_score": "mean_cv_f1",
+        "std_test_score": "std_cv_f1",
+        "rank_test_score": "rank"
+    })
+
+    print("\nLOGISTIC REGRESSION SEARCH RESULTS")
+
+    print(
+        logistic_table.sort_values("rank").to_string(
+            index=False,
+            float_format=lambda value: f"{value:.3f}"
+        )
+    )
+
+    # ----------------------------------------
+    # 2. Random Forest tuning
+    # ----------------------------------------
+
+    print("\n2. RANDOM FOREST GRID SEARCH")
+
+    forest_pipeline = build_model_pipeline(
+        RandomForestClassifier(
+            random_state=RANDOM_STATE
+        )
+    )
+
+    forest_grid = {
+        "model__n_estimators": [50, 100, 150],
+        "model__max_depth": [3, 4, 5, 6, 8],
+        "model__max_features": [3, 4, 5]
+    }
+
+    forest_search = GridSearchCV(
+        estimator=forest_pipeline,
+        param_grid=forest_grid,
+        scoring="f1",
+        cv=cv,
+        refit=True,
+        n_jobs=1,
+        verbose=1,
+        error_score="raise"
+    )
+
+    forest_search.fit(X_train, y_train)
+
+    forest_best_index = forest_search.best_index_
+
+    forest_mean_f1 = forest_search.best_score_
+
+    forest_std_f1 = forest_search.cv_results_[
+        "std_test_score"
+    ][forest_best_index]
+
+    print("\nBEST RANDOM FOREST PARAMETERS")
+    print(forest_search.best_params_)
+
+    print(f"Mean CV F1: {forest_mean_f1:.3f}")
+    print(f"Standard deviation: {forest_std_f1:.3f}")
+
+    forest_results = pd.DataFrame(
+        forest_search.cv_results_
+    )
+
+    forest_table = forest_results[[
+        "param_model__n_estimators",
+        "param_model__max_depth",
+        "param_model__max_features",
+        "mean_test_score",
+        "std_test_score",
+        "rank_test_score"
+    ]].rename(columns={
+        "param_model__n_estimators": "n_estimators",
+        "param_model__max_depth": "max_depth",
+        "param_model__max_features": "max_features",
+        "mean_test_score": "mean_cv_f1",
+        "std_test_score": "std_cv_f1",
+        "rank_test_score": "rank"
+    })
+
+    print("\nTOP 10 RANDOM FOREST CONFIGURATIONS")
+
+    print(
+        forest_table.sort_values("rank").head(10).to_string(
+            index=False,
+            float_format=lambda value: f"{value:.3f}"
+        )
+    )
+
+    # ----------------------------------------
+    # 3. Best-model comparison
+    # ----------------------------------------
+
+    comparison = pd.DataFrame([
+        {
+            "model": "Logistic Regression",
+            "parameter_combinations": len(logistic_results),
+            "cv_fits": len(logistic_results) * cv.n_splits,
+            "mean_cv_f1": logistic_mean_f1,
+            "std_cv_f1": logistic_std_f1
+        },
+        {
+            "model": "Random Forest",
+            "parameter_combinations": len(forest_results),
+            "cv_fits": len(forest_results) * cv.n_splits,
+            "mean_cv_f1": forest_mean_f1,
+            "std_cv_f1": forest_std_f1
+        }
+    ])
+
+    print("\nCROSS-VALIDATION MODEL COMPARISON")
+
+    print(
+        comparison.to_string(
+            index=False,
+            float_format=lambda value: f"{value:.3f}"
+        )
+    )
+
+    best_mean_model = comparison.loc[
+        comparison["mean_cv_f1"].idxmax(),
+        "model"
+    ]
+
+    consistent_model = comparison.loc[
+        comparison["std_cv_f1"].idxmin(),
+        "model"
+    ]
+
+    print("\nCROSS-VALIDATION INTERPRETATION")
+
+    print("Highest mean CV F1:", best_mean_model)
+    print("Lowest CV standard deviation:", consistent_model)
+
+    total_cv_fits = comparison["cv_fits"].sum()
+
+    print("\nTotal parameter combinations:",
+          len(logistic_results) + len(forest_results))
+
+    print("Total cross-validation fits:", total_cv_fits)
+
+    assert len(logistic_results) == 5
+    assert len(forest_results) == 45
+    assert total_cv_fits == 250
+
+    print("\nAll hyperparameter searches used training rows only.")
+    print("Preprocessing was fitted separately inside each CV fold.")
+    print("Best pipelines were refitted on the complete training set.")
+    print("External validation and test sets were not used.")
+    print("Final production model selection is reserved for B6.")
+
+    print("\nHyperparameter tuning completed.")
+
+    return (
+        logistic_search.best_estimator_,
+        forest_search.best_estimator_
+    )
+
 
 
 def build_preprocessor(numeric_features, categorical_features):
@@ -523,20 +784,28 @@ def main():
     print("\nTraining rows:", len(train))
     print("Validation rows:", len(validation))
 
-    # B2(c) - Data leakage experiment
+    # B2(c) - Leakage experiment
     run_leakage_experiment(train, validation)
 
     print("\nLeakage experiment completed.")
 
-    # B3 - Preprocessing verification
+    # B3 - Preprocessing
     verify_preprocessing(
         modelling,
         train,
         validation
     )
 
-    # B4 - Baseline models and overfitting
-    run_model_comparison(train, validation)
+    # B4 - Model comparison
+    run_model_comparison(
+        train,
+        validation
+    )
+
+    # B5 - Hyperparameter tuning
+    tuned_logistic, tuned_forest = run_hyperparameter_tuning(
+        train
+    )
 
 
 if __name__ == "__main__":
