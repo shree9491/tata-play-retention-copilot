@@ -3146,3 +3146,664 @@ The manual standardisation and Euclidean distance calculations assigned the new 
 Finally, I generated and verified the required segments.csv file containing all 2400 cleaned subscribers.
 
 All C2 implementation and reference verification checks passed.
+
+
+
+### C3. Collinearity and a Spend Model with Ridge and Lasso
+
+#### Objective
+
+The objective of this task is to investigate relationships between subscriber viewing features and develop regression models that predict the next-cycle recharge amount.
+
+While the churn prediction model developed in Part B estimates the probability of a subscriber leaving, the spend model estimates how much the subscriber would recharge if they remained subscribed.
+
+This spending estimate will later be combined with the churn probability to calculate revenue at risk.
+
+The implementation is available in `scripts/spend_prediction.py`.
+
+#### C3(a). Correlation Analysis
+
+I examined the Pearson correlation between the following four viewing-related features:
+
+- hours_watched_per_week
+- hd_hours_per_week
+- sports_hours_per_week
+- channels_watched
+
+The correlation analysis included all 2400 cleaned subscribers.
+
+Pearson correlation measures the strength and direction of a linear relationship between two numerical variables. Its values range from -1 to +1.
+
+##### Actual Correlation Matrix
+
+| Feature | hours_watched_per_week | hd_hours_per_week | sports_hours_per_week | channels_watched |
+|---|---:|---:|---:|---:|
+| hours_watched_per_week | 1.000000 | 0.978803 | 0.946901 | 0.937840 |
+| hd_hours_per_week | 0.978803 | 1.000000 | 0.926689 | 0.920845 |
+| sports_hours_per_week | 0.946901 | 0.926689 | 1.000000 | 0.891373 |
+| channels_watched | 0.937840 | 0.920845 | 0.891373 | 1.000000 |
+
+The diagonal values are one because each feature is perfectly correlated with itself.
+
+The matrix is symmetric because the correlation between two variables does not depend on their order.
+
+##### Unique Feature Pair Analysis
+
+I examined the six unique feature pairs and checked whether their absolute correlation exceeded 0.9.
+
+| Feature 1 | Feature 2 | Actual correlation | Absolute correlation above 0.9 |
+|---|---|---:|---|
+| hours_watched_per_week | hd_hours_per_week | 0.978803 | Yes |
+| hours_watched_per_week | sports_hours_per_week | 0.946901 | Yes |
+| hours_watched_per_week | channels_watched | 0.937840 | Yes |
+| hd_hours_per_week | sports_hours_per_week | 0.926689 | Yes |
+| hd_hours_per_week | channels_watched | 0.920845 | Yes |
+| sports_hours_per_week | channels_watched | 0.891373 | No |
+
+Exactly five unique feature pairs had absolute correlation above 0.9.
+
+The correlation between sports viewing hours and channels watched was 0.891373, which is below the specified threshold.
+
+##### Reference Verification
+
+| Feature pair | Reference correlation | Actual correlation | Result |
+|---|---:|---:|---|
+| Hours and HD | 0.979 | 0.978803 | Pass |
+| Hours and sports | 0.947 | 0.946901 | Pass |
+| Hours and channels | 0.938 | 0.937840 | Pass |
+| HD and sports | 0.927 | 0.926689 | Pass |
+| HD and channels | 0.921 | 0.920845 | Pass |
+| Sports and channels | 0.891 | 0.891373 | Pass |
+
+All correlation values were consistent with the official reference checkpoints.
+
+##### Business and Modelling Interpretation
+
+Subscribers who spend more time watching television also tend to spend more time watching HD and sports content and watch a greater number of channels.
+
+These strong relationships indicate that several viewing features contain overlapping information.
+
+When correlated predictors are included together in an ordinary linear regression model, their individual coefficients can become sensitive to small changes in the training data.
+
+This motivates the comparison of Linear Regression, Ridge and Lasso models.
+
+#### C3(b). Spend Prediction Model
+
+##### Problem Definition
+
+| Component | Configuration |
+|---|---|
+| Learning type | Supervised learning |
+| Problem type | Regression |
+| Target variable | next_cycle_recharge_inr |
+| Eligible subscribers | churned = 0 |
+| Target unit | INR |
+| Input features | Seven numerical features |
+| Evaluation metrics | R-squared, MAE and RMSE |
+
+The spend model was developed using only subscribers who remained subscribed during the next cycle.
+
+The target is therefore interpreted as expected next-cycle recharge conditional on retention.
+
+Churned subscribers were excluded from regression training rather than replacing their missing next-cycle recharge values with zero.
+
+##### Feature Selection
+
+I used the seven input features specified in the project requirements.
+
+| Feature | Business meaning |
+|---|---|
+| monthly_recharge_inr | Current monthly subscriber spending |
+| tenure_months | Length of the subscriber relationship |
+| hours_watched_per_week | Overall weekly television viewing |
+| hd_hours_per_week | Weekly HD content viewing |
+| sports_hours_per_week | Weekly sports content viewing |
+| channels_watched | Number of channels watched |
+| support_calls_90d | Number of support calls during the previous 90 days |
+
+The churn label was used only to select the eligible regression population.
+
+Neither churned nor next_cycle_recharge_inr was included among the regression input features.
+
+##### Regression Dataset Verification
+
+| Checkpoint | Actual result |
+|---|---:|
+| Total cleaned subscribers | 2400 |
+| Retained subscribers | 1886 |
+| Excluded churned subscribers | 514 |
+| Missing retained target values | 0 |
+| Regression input features | 7 |
+
+All retained subscribers had valid next-cycle recharge targets.
+
+##### Train-Test Split
+
+I divided the retained subscriber dataset using:
+
+```python
+train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42
+)
+```
+
+The resulting dataset sizes were:
+
+| Dataset | Actual records |
+|---|---:|
+| Training set | 1508 |
+| Test set | 378 |
+| Total | 1886 |
+
+The training and test sizes matched the reference checkpoints exactly.
+
+This regression split is separate from the classification train-validation-test split used in Part B.
+
+##### Regression Pipeline Design
+
+I created three regression pipelines.
+
+Each pipeline contains StandardScaler followed by its corresponding regression model.
+
+| Pipeline | Preprocessing | Model |
+|---|---|---|
+| Linear Regression | StandardScaler | LinearRegression |
+| Ridge | StandardScaler | Ridge |
+| Lasso | StandardScaler | Lasso(max_iter=10000) |
+
+Standardisation ensures that features measured in different units are placed on comparable scales.
+
+This is especially important for Ridge and Lasso because regularisation penalties operate on model coefficients.
+
+The preprocessing and model fitting were performed using training data only. During cross-validation, the scaler was fitted separately within each training fold.
+
+The regression test set was used only for inference and final metric calculation.
+
+##### Model Differences
+
+Linear Regression minimises the squared prediction errors without applying a regularisation penalty.
+
+Ridge adds an L2 penalty that discourages large coefficients and can improve coefficient stability when predictors are correlated.
+
+Lasso adds an L1 penalty that can shrink some coefficients exactly to zero, allowing the model to eliminate features that provide limited additional predictive information.
+
+##### Hyperparameter Tuning
+
+I used GridSearchCV to select the best alpha values for Ridge and Lasso.
+
+The configuration was:
+
+| Parameter | Value |
+|---|---|
+| Cross-validation folds | 5 |
+| Scoring metric | r2 |
+| Eligible training records | 1508 |
+| Alpha candidates per model | 10 |
+| CV fits per regularised model | 50 |
+
+The alpha values evaluated were:
+
+```python
+[0.001, 0.01, 0.1, 0.5, 1, 2, 3, 10, 30, 100]
+```
+
+Both regularised models were tuned using only the regression training set.
+
+Linear Regression does not have an alpha hyperparameter, but its cross-validated R-squared was also calculated using five folds for comparison.
+
+##### Ridge Grid Search Results
+
+| Alpha | Mean CV R-squared | CV standard deviation | Rank |
+|---:|---:|---:|---:|
+| 0.001 | 0.994115 | 0.000737 | 3 |
+| 0.01 | 0.994115 | 0.000737 | 1 |
+| 0.1 | 0.994115 | 0.000736 | 2 |
+| 0.5 | 0.994114 | 0.000736 | 4 |
+| 1 | 0.994113 | 0.000735 | 5 |
+| 2 | 0.994109 | 0.000734 | 6 |
+| 3 | 0.994102 | 0.000733 | 7 |
+| 10 | 0.993991 | 0.000723 | 8 |
+| 30 | 0.993203 | 0.000727 | 9 |
+| 100 | 0.986712 | 0.001206 | 10 |
+
+The best Ridge alpha was 0.01.
+
+The best mean cross-validated R-squared was 0.994115.
+
+Some displayed scores appear equal because they are rounded to six decimal places. GridSearchCV selected the best configuration using the full numerical precision.
+
+Larger alpha values gradually reduced the cross-validation performance because stronger regularisation placed greater restrictions on the coefficients.
+
+##### Lasso Grid Search Results
+
+| Alpha | Mean CV R-squared | CV standard deviation | Rank |
+|---:|---:|---:|---:|
+| 0.001 | 0.994115 | 0.000737 | 4 |
+| 0.01 | 0.994115 | 0.000738 | 3 |
+| 0.1 | 0.994121 | 0.000742 | 1 |
+| 0.5 | 0.994118 | 0.000729 | 2 |
+| 1 | 0.994106 | 0.000716 | 5 |
+| 2 | 0.994073 | 0.000698 | 6 |
+| 3 | 0.994011 | 0.000681 | 7 |
+| 10 | 0.992884 | 0.000630 | 8 |
+| 30 | 0.982967 | 0.000834 | 9 |
+| 100 | 0.875750 | 0.001166 | 10 |
+
+The best Lasso alpha was 0.1.
+
+The best mean cross-validated R-squared was 0.994121.
+
+Very large alpha values caused a substantial reduction in performance because excessive regularisation restricted the model too strongly.
+
+##### Regression Evaluation Metrics
+
+I evaluated the three fitted regression models on the same held-out regression test set.
+
+The metrics used were:
+
+**R-squared**
+
+R-squared measures the proportion of target variation explained by the regression model.
+
+R-squared = 1 - (Residual sum of squares / Total sum of squares)
+
+Higher values generally indicate better predictive performance on the evaluated dataset.
+
+**Mean Absolute Error (MAE)**
+
+MAE = mean(abs(actual - predicted))
+
+MAE represents the average absolute difference between the actual and predicted recharge amounts.
+
+**Root Mean Squared Error (RMSE)**
+
+RMSE = sqrt(mean((actual - predicted)^2))
+
+RMSE measures prediction error while placing greater emphasis on larger errors.
+
+Both MAE and RMSE are expressed in INR.
+
+##### Final Regression Model Comparison
+
+| Model | Best alpha | Mean CV R-squared | Test R-squared | Test MAE (INR) | Test RMSE (INR) |
+|---|---:|---:|---:|---:|---:|
+| Linear Regression | N/A | 0.994115 | 0.992995 | 20.156735 | 24.701481 |
+| Ridge | 0.01 | 0.994115 | 0.992995 | 20.156357 | 24.701032 |
+| Lasso | 0.1 | 0.994121 | 0.993025 | 20.113494 | 24.648755 |
+
+All three models achieved a test R-squared of approximately 0.993.
+
+The average absolute prediction error was approximately INR 20, and the root mean squared error was approximately INR 25.
+
+Lasso achieved marginally better test results than the other two models. However, the performance differences were very small.
+
+The high R-squared values indicate that the selected features explain most of the variation in next-cycle recharge amounts in this synthetic dataset.
+
+##### Regression Reference Verification
+
+| Checkpoint | Reference | Actual | Result |
+|---|---|---|---|
+| Training records | 1508 | 1508 | Pass |
+| Test records | 378 | 378 | Pass |
+| Ridge best alpha | 0.01 | 0.01 | Pass |
+| Lasso best alpha | 0.1 | 0.1 | Pass |
+| Linear Regression test R-squared | Approximately 0.993 | 0.992995 | Pass |
+| Ridge test R-squared | Approximately 0.993 | 0.992995 | Pass |
+| Lasso test R-squared | Approximately 0.993 | 0.993025 | Pass |
+| MAE | Approximately INR 20 | INR 20.11 to 20.16 | Pass |
+| RMSE | Approximately INR 25 | INR 24.65 to 24.70 | Pass |
+
+All regression results were consistent with the project reference checkpoints.
+
+##### Spend Model for Revenue at Risk
+
+For the revenue-at-risk calculation in C4, I will use the best Ridge pipeline with alpha=0.01, as specified in the project requirements.
+
+This model was selected through cross-validation on the retained subscriber training set.
+
+The Ridge model with alpha=30 used in the later stability experiment is a separate experimental configuration and will not replace the tuned Ridge spend model.
+
+#### C3(c). Lasso Feature Elimination
+
+After fitting the three regression models, I extracted their coefficients from the fitted pipeline estimators.
+
+Since StandardScaler was applied before each model, the coefficients correspond to standardised input features.
+
+##### Standardised Feature Coefficients
+
+| Feature | Linear Regression | Ridge (alpha=0.01) | Lasso (alpha=0.1) |
+|---|---:|---:|---:|
+| monthly_recharge_inr | 269.901862 | 269.897828 | 269.599989 |
+| tenure_months | 0.008462 | 0.008374 | 0.000000 |
+| hours_watched_per_week | -5.194177 | -5.181962 | -0.000000 |
+| hd_hours_per_week | 33.833358 | 33.825955 | 30.980261 |
+| sports_hours_per_week | 25.160080 | 25.158235 | 23.867188 |
+| channels_watched | 0.981151 | 0.980963 | 0.000000 |
+| support_calls_90d | -1.025967 | -1.025946 | -0.930926 |
+
+The current monthly recharge amount had the largest coefficient in all three models.
+
+This indicates that current spending is a strong predictor of next-cycle recharge in the fitted models.
+
+##### Features Removed by Lasso
+
+I identified eliminated features by checking whether their fitted coefficients were exactly zero.
+
+| Feature | Lasso coefficient | Result |
+|---|---:|---|
+| tenure_months | 0.000000 | Eliminated |
+| hours_watched_per_week | -0.000000 | Eliminated |
+| channels_watched | 0.000000 | Eliminated |
+
+The negative zero displayed for hours_watched_per_week is a floating-point representation of zero and was correctly identified as an exact zero coefficient.
+
+##### Features Retained by Lasso
+
+| Feature | Lasso coefficient |
+|---|---:|
+| monthly_recharge_inr | 269.599989 |
+| hd_hours_per_week | 30.980261 |
+| sports_hours_per_week | 23.867188 |
+| support_calls_90d | -0.930926 |
+
+| Feature selection summary | Count |
+|---|---:|
+| Original features | 7 |
+| Retained features | 4 |
+| Eliminated features | 3 |
+
+All three eliminated features matched the official reference.
+
+##### Why Lasso Removes Redundant Features
+
+When two or more predictors contain similar information, Lasso can retain one predictor and set another redundant predictor's coefficient to zero. Its L1 regularisation penalty encourages a sparse solution by removing features that provide limited additional predictive improvement.
+
+In this dataset, overall viewing hours and channels watched are strongly correlated with HD and sports viewing hours, which helps explain why Lasso can eliminate them while maintaining strong predictive performance.
+
+The eliminated tenure feature also provides limited additional predictive value in the fitted model.
+
+The selected coefficients should not be interpreted as proof that the eliminated features have no business relevance or causal relationship with spending.
+
+C3(d). Coefficient Stability Experiment
+
+Objective
+
+The purpose of this experiment was to examine whether Ridge produces more stable individual coefficients than ordinary Linear Regression when the input features are strongly correlated.
+
+I focused on the coefficient of hours_watched_per_week because it had strong correlations with the other viewing features.
+
+Experimental Configuration
+
+Component
+
+Configuration
+
+Original regression training records
+
+1508
+
+Number of subsamples
+
+5
+
+Subsample fraction
+
+0.8
+
+Random states
+
+0, 1, 2, 3, 4
+
+Records per subsample
+
+1206
+
+Coefficient examined
+
+hours_watched_per_week
+
+Model 1
+
+StandardScaler + LinearRegression
+
+Model 2
+
+StandardScaler + Ridge(alpha=30)
+
+Standard deviation definition
+
+Population, ddof=0
+
+For every random state, I selected an 80% subsample of the regression training rows using:
+
+X_train.sample(frac=0.8, random_state=k)
+
+The corresponding target values were selected using the sampled row indices.
+
+For each subsample, both models were trained on exactly the same records.
+
+Each pipeline fitted its own StandardScaler using the selected subsample rather than using scaling statistics from the complete dataset.
+
+I extracted the coefficient of hours_watched_per_week from both fitted models after every iteration.
+
+Actual Coefficient Stability Results
+
+Random state
+
+Subsample records
+
+Linear Regression coefficient
+
+Ridge coefficient (alpha=30)
+
+0
+
+1206
+
+-5.731495
+
+13.259816
+
+1
+
+1206
+
+-1.712164
+
+15.553740
+
+2
+
+1206
+
+-4.838557
+
+13.581189
+
+3
+
+1206
+
+-7.736449
+
+13.023673
+
+4
+
+1206
+
+-4.733469
+
+13.786055
+
+The Linear Regression coefficients varied considerably across the five training subsamples.
+
+The Ridge coefficients remained more closely grouped.
+
+Population Standard Deviation
+
+I calculated the population standard deviation of the five coefficients using:
+
+np.std(coefficients, ddof=0)
+
+The population standard deviation was used explicitly rather than the sample standard deviation.
+
+Model
+
+Actual population SD
+
+Reference population SD
+
+Result
+
+Linear Regression
+
+1.945144
+
+Approximately 1.95
+
+Pass
+
+Ridge (alpha=30)
+
+0.895522
+
+Approximately 0.90
+
+Pass
+
+The reduction in coefficient standard deviation was calculated as:
+
+Reduction (%) = (1.945144 - 0.895522) / 1.945144 * 100
+
+Reduction = approximately 53.96%
+
+Ridge reduced the observed coefficient standard deviation by approximately 53.96% compared with Linear Regression.
+
+This demonstrates that the Ridge coefficient was more stable across the five sampled training datasets.
+
+Interpretation of Coefficient Stability
+
+When predictors are strongly correlated, ordinary Linear Regression may distribute their effects differently following small changes in the training data. Ridge reduces this sensitivity by penalising large coefficients, which can produce more stable coefficient estimates even when overall predictive performance is similar.
+
+The different coefficient signs between Linear Regression and Ridge also demonstrate why an individual coefficient should be interpreted carefully when predictors contain overlapping information.
+
+The stability experiment supports using regularisation when individual coefficients are sensitive to changes in the training sample.
+
+It does not establish a causal relationship between viewing hours and future spending.
+
+C3 Acceptance Criteria Verification
+
+Requirement
+
+Actual result
+
+Status
+
+Four-feature correlation matrix
+
+Generated
+
+Pass
+
+All pairs above absolute correlation 0.9
+
+Five pairs identified
+
+Pass
+
+Correct retained subscriber population
+
+1886
+
+Pass
+
+Correct regression training size
+
+1508
+
+Pass
+
+Correct regression test size
+
+378
+
+Pass
+
+Three regression pipelines
+
+Implemented
+
+Pass
+
+Five-fold cross-validation
+
+Completed
+
+Pass
+
+Ridge best alpha
+
+0.01
+
+Pass
+
+Lasso best alpha
+
+0.1
+
+Pass
+
+Test R-squared, MAE and RMSE
+
+Reported for all models
+
+Pass
+
+Exact zero Lasso coefficients
+
+Three expected features
+
+Pass
+
+Five 80% training subsamples
+
+Completed
+
+Pass
+
+Population standard deviation
+
+ddof=0
+
+Pass
+
+Ridge coefficient SD smaller
+
+0.895522 versus 1.945144
+
+Pass
+
+C3 Conclusion
+
+I identified five highly correlated feature pairs among the subscriber viewing variables, confirming the presence of substantial collinearity.
+
+I trained Linear Regression, Ridge and Lasso models to predict next-cycle recharge amounts using 1886 retained subscribers.
+
+All three models achieved a test R-squared of approximately 0.993, with an average absolute prediction error of approximately INR 20.
+
+Cross-validation selected alpha=0.01 for Ridge and alpha=0.1 for Lasso.
+
+Lasso eliminated tenure_months, hours_watched_per_week and channels_watched by assigning their coefficients exactly zero while maintaining strong predictive performance.
+
+The stability experiment showed that Ridge reduced the population standard deviation of the weekly viewing-hours coefficient from 1.945144 to 0.895522.
+
+This represents an approximate 53.96% reduction in coefficient variability across the five subsamples.
+
+All C3 numerical reference checkpoints were satisfied.
+
+The tuned Ridge spend prediction pipeline will be reused in C4 to estimate next-cycle recharge amounts and calculate subscriber-level revenue at risk.
+
