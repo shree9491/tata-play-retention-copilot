@@ -63,7 +63,9 @@ python scripts/churn_prediction.py
 python scripts/subscriber_segmentation.py
 python scripts/spend_prediction.py
 python scripts/revenue_at_risk.py
+$env:LLM_MODE = "mock"
 python llm_client.py
+python ticket_classifier.py
 ```
 
 ## Part A - Data Foundation
@@ -1873,105 +1875,38 @@ The actual churn outcome is included only for evaluation and was not supplied as
 
 #### First Five Test Score Records
 
-| subscriber_id | churn_probability churned
-
-TP02319
-
-0.05371721124758601
-
-0
-
-TP00393
-
-0.12100472361522055
-
-0
-
-TP01980
-
-0.13722294286172823
-
-0
-
-TP00432
-
-0.08079002452724947
-
-0
-
-TP01395
-
-0.22768244937503318
-
-0
+| subscriber_id | churn_probability | churned |
+| --- | --- | --- |
+| TP02319 | 0.05371721124758601 | 0 |
+| TP00393 | 0.12100472361522055 | 0 |
+| TP01980 | 0.13722294286172823 | 0 |
+| TP00432 | 0.08079002452724947 | 0 |
+| TP01395 | 0.22768244937503318 | 0 |
 
 The full probability values were retained in the CSV file instead of rounding them to three decimal places.
 
-Test Score File Verification
+#### Test Score File Verification
 
-Checkpoint
-
-Expected
-
-Actual
-
-Number of test records
-
-480
-
-480
-
-Number of columns
-
-3
-
-3
-
-Unique subscriber IDs
-
-480
-
-480
-
-Missing values
-
-0
-
-0
-
-Actual churners
-
-103
-
-103
-
-Retention alerts at threshold 0.30
-
-141
-
-141
+| Checkpoint | Expected | Actual |
+| --- | --- | --- |
+| Number of test records | 480 | 480 |
+| Number of columns | 3 | 3 |
+| Unique subscriber IDs | 480 | 480 |
+| Missing values | 0 | 0 |
+| Actual churners | 103 | 103 |
+| Retention alerts at threshold 0.30 | 141 | 141 |
 
 All score-file verification checks passed.
 
 The 141 retention alerts are consistent with the selected model's B6 confusion matrix, which contains 74 true positives and 67 false positives.
 
-Generated Output Files
+#### Generated Output Files
 
-File
-
-Purpose
-
-outputs/churn_model.joblib
-
-Complete fitted preprocessing and Random Forest pipeline
-
-outputs/churn_threshold.json
-
-Selected threshold and model metadata
-
-outputs/test_scores.csv
-
-Held-out subscriber churn probabilities and actual outcomes
+| File | Purpose |
+| --- | --- |
+| outputs/churn_model.joblib | Complete fitted preprocessing and Random Forest pipeline |
+| outputs/churn_threshold.json | Selected threshold and model metadata |
+| outputs/test_scores.csv | Held-out subscriber churn probabilities and actual outcomes |
 
 The binary joblib file is excluded from Git to comply with the text-only repository requirement.
 
@@ -1979,7 +1914,7 @@ It can be recreated locally by running python scripts/churn_prediction.py after 
 
 The CSV and JSON outputs are text-based files.
 
-Final Leakage Prevention Confirmation
+#### Final Leakage Prevention Confirmation
 
 The subscriber dataset was divided into training, validation and test sets before any statistical preprocessing was performed.
 
@@ -1995,7 +1930,7 @@ The test dataset was used only for final evaluation, prediction generation and p
 
 The original model selection was preserved after examining the test results.
 
-B7 Conclusion
+#### B7 Conclusion
 
 I successfully interpreted the tuned Random Forest and Logistic Regression models, saved the selected Random Forest pipeline and verified that its predictions remained identical after reloading.
 
@@ -2003,163 +1938,49 @@ I also generated 480 subscriber-level test prediction records and confirmed that
 
 The selected model and its classification threshold are now available for use in the remaining parts of the project.
 
-Part B - Final Checkpoint Summary
-
-Task
-
-Description
-
-Result
-
-B1
-
-Problem framing and business costs
-
-Passed
-
-B2
-
-Feature engineering, splitting and leakage detection
-
-Passed
-
-B3
-
-Preprocessing without leakage
-
-Passed
-
-B4
-
-Baseline models and overfitting
-
-Passed
-
-B5
-
-Cross-validation and hyperparameter tuning
-
-Passed
-
-B6
-
-Business cost and threshold selection
-
-Passed
-
-B7
-
-Model explanation, persistence and scoring
-
-Passed
-
-Part B - Final Model Performance
-
-Metric
-
-Final result
-
-Model
-
-Random Forest
-
-Number of trees
-
-100
-
-Maximum depth
-
-8
-
-Maximum features
-
-5
-
-Classification threshold
-
-0.30
-
-Training subscribers
-
-1440
-
-Validation subscribers
-
-480
-
-Test subscribers
-
-480
-
-Legitimate input features
-
-16
-
-Transformed features
-
-31
-
-Mean CV F1
-
-0.439
-
-CV standard deviation
-
-0.061
-
-Validation accuracy
-
-0.800
-
-Validation F1
-
-0.613
-
-Validation business cost (INR)
-
-53100
-
-Test accuracy
-
-0.800
-
-Test precision
-
-0.525
-
-Test recall
-
-0.718
-
-Test F1
-
-0.607
-
-Test business cost (INR)
-
-54900
-
-No-action baseline cost (INR)
-
-123600
-
-Offer-everyone baseline cost (INR)
-
-113100
-
-Estimated savings against no action (INR)
-
-68700
-
-Estimated cost reduction
-
-55.58%
-
-Test score records generated
-
-480
-
-Part B Conclusion
+### Part B - Final Checkpoint Summary
+
+| Task | Description | Result |
+| --- | --- | --- |
+| B1 | Problem framing and business costs | Passed |
+| B2 | Feature engineering, splitting and leakage detection | Passed |
+| B3 | Preprocessing without leakage | Passed |
+| B4 | Baseline models and overfitting | Passed |
+| B5 | Cross-validation and hyperparameter tuning | Passed |
+| B6 | Business cost and threshold selection | Passed |
+| B7 | Model explanation, persistence and scoring | Passed |
+
+### Part B - Final Model Performance
+
+| Metric | Final result |
+| --- | --- |
+| Model | Random Forest |
+| Number of trees | 100 |
+| Maximum depth | 8 |
+| Maximum features | 5 |
+| Classification threshold | 0.30 |
+| Training subscribers | 1440 |
+| Validation subscribers | 480 |
+| Test subscribers | 480 |
+| Legitimate input features | 16 |
+| Transformed features | 31 |
+| Mean CV F1 | 0.439 |
+| CV standard deviation | 0.061 |
+| Validation accuracy | 0.800 |
+| Validation F1 | 0.613 |
+| Validation business cost (INR) | 53100 |
+| Test accuracy | 0.800 |
+| Test precision | 0.525 |
+| Test recall | 0.718 |
+| Test F1 | 0.607 |
+| Test business cost (INR) | 54900 |
+| No-action baseline cost (INR) | 123600 |
+| Offer-everyone baseline cost (INR) | 113100 |
+| Estimated savings against no action (INR) | 68700 |
+| Estimated cost reduction | 55.58% |
+| Test score records generated | 480 |
+
+### Part B Conclusion
 
 Part B helped me understand the importance of building machine learning models that can generalise to unseen data rather than simply achieving high training accuracy.
 
@@ -2174,7 +1995,6 @@ Under the project's assumed misclassification costs, it reduced the estimated re
 All mandatory model performance criteria were satisfied.
 
 The fitted pipeline, classification threshold and subscriber-level test scores provide the foundation for customer segmentation, revenue-at-risk calculations and the subscriber support copilot in the remaining parts of the project.
-
 
 ## Part C — Segments, Spend Model and Revenue at Risk
 
@@ -2378,66 +2198,12 @@ These profiles provide four distinct groups for developing different retention s
 ##### Candidate K = 5
 
 | Segment ID | Size | Mean tenure | Mean weekly hours | Mean monthly recharge (INR) | Churn rate |
-|---:|---:|---:|---:|---:|---:|
-| 0
-
-563
-
-6.531
-
-10.379
-
-345.840
-
-35.346%
-
-1
-
-459
-
-36.475
-
-22.582
-
-560.556
-
-13.072%
-
-2
-
-442
-
-35.538
-
-34.116
-
-950.923
-
-9.276%
-
-3
-
-438
-
-28.735
-
-7.472
-
-315.977
-
-17.580%
-
-4
-
-498
-
-10.424
-
-19.079
-
-656.253
-
-27.510%
+| --- | --- | --- | --- | --- | --- |
+| 0 | 563 | 6.531 | 10.379 | 345.840 | 35.346% |
+| 1 | 459 | 36.475 | 22.582 | 560.556 | 13.072% |
+| 2 | 442 | 35.538 | 34.116 | 950.923 | 9.276% |
+| 3 | 438 | 28.735 | 7.472 | 315.977 | 17.580% |
+| 4 | 498 | 10.424 | 19.079 | 656.253 | 27.510% |
 
 The five-cluster solution provides additional detail by separating newer subscribers into groups with different spending and viewing characteristics.
 
@@ -2445,41 +2211,19 @@ This may be useful for more detailed campaigns, but it also introduces another s
 
 The churn rates in all candidate profiles were calculated after the corresponding clustering models had been fitted. Churn labels were never supplied to K-means or StandardScaler.
 
-C1(h). Final K Selection
+#### C1(h). Final K Selection
 
 I selected K = 4 as the final number of subscriber segments.
 
-Selection criterion
-
-Selected result
-
-Number of clusters
-
-4
-
-Inertia
-
-2193.933
-
-Silhouette score
-
-0.340
-
-Number of subscribers
-
-2400
-
-Clustering features
-
-3
-
-Random state
-
-42
-
-Number of initialisations
-
-10
+| Selection criterion | Selected result |
+| --- | --- |
+| Number of clusters | 4 |
+| Inertia | 2193.933 |
+| Silhouette score | 0.340 |
+| Number of subscribers | 2400 |
+| Clustering features | 3 |
+| Random state | 42 |
+| Number of initialisations | 10 |
 
 I selected four clusters because the elbow analysis showed a substantial reduction in inertia when moving from K=3 to K=4, while subsequent improvements became smaller.
 
@@ -2489,11 +2233,11 @@ From a business perspective, the four-cluster solution distinguishes budget, est
 
 This makes K=4 a practical balance between clustering quality and business interpretability.
 
-Why Inertia and Silhouette Alone Cannot Select K
+#### Why Inertia and Silhouette Alone Cannot Select K
 
 K=8 has lower inertia than K=2 because additional centroids allow observations to be grouped more closely, and the optimal within-cluster squared distance cannot increase as more clusters are introduced. K=2 has the highest silhouette score of 0.420 because the two broad groups have stronger overall separation relative to their internal distances in this dataset. Neither result alone selects the most useful K, since inertia favours additional clusters while silhouette may favour broad groups that provide insufficient detail for business decisions.
 
-C1 Conclusion
+#### C1 Conclusion
 
 I successfully standardised the three required subscriber features and evaluated seven K-means configurations using inertia and silhouette scores.
 
@@ -2502,9 +2246,6 @@ All numerical results matched the reference checkpoints within the required tole
 After examining the elbow, silhouette scores and the characteristics of the candidate subscriber groups, I selected K=4 for the final segmentation.
 
 The selected configuration will be used in C2 to name the segments, recommend retention actions, manually assign a new subscriber and generate the subscriber segment file.
-
-
-
 
 ### C2. Profile, Name and Assign
 
@@ -2771,121 +2512,25 @@ Euclidean distance:
 
 All intermediate calculations use full floating-point precision. Displayed values are rounded, so the final decimal places may differ slightly when recalculated using the displayed numbers.
 
-Complete Manual Distance Comparison
+##### Complete Manual Distance Comparison
 
-Segment ID
+| Segment ID | Segment | Tenure squared difference | Hours squared difference | Recharge squared difference | Sum of squares | Euclidean distance |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | Budget | 1.637594455 | 0.578862021 | 0.701717877 | 2.918174352 | 1.708266476 |
+| 1 | Established | 3.877447909 | 0.483380257 | 0.022605013 | 4.383433178 | 2.093665011 |
+| 2 | Premium | 3.894939326 | 3.203658603 | 2.617311475 | 9.715909403 | 3.117035355 |
+| 3 | At-Risk | 0.022590758 | 0.000234641 | 0.000567443 | 0.023392842 | 0.152947186 |
 
-Segment
-
-Tenure squared difference
-
-Hours squared difference
-
-Recharge squared difference
-
-Sum of squares
-
-Euclidean distance
-
-0
-
-Budget
-
-1.637594455
-
-0.578862021
-
-0.701717877
-
-2.918174352
-
-1.708266476
-
-1
-
-Established
-
-3.877447909
-
-0.483380257
-
-0.022605013
-
-4.383433178
-
-2.093665011
-
-2
-
-Premium
-
-3.894939326
-
-3.203658603
-
-2.617311475
-
-9.715909403
-
-3.117035355
-
-3
-
-At-Risk
-
-0.022590758
-
-0.000234641
-
-0.000567443
-
-0.023392842
-
-0.152947186
-
-Step 5. Select the Nearest Centroid
+##### Step 5. Select the Nearest Centroid
 
 The distances in ascending order were:
 
-Rank
-
-Segment ID
-
-Segment name
-
-Euclidean distance
-
-1
-
-3
-
-At-Risk
-
-0.152947186
-
-2
-
-0
-
-Budget
-
-1.708266476
-
-3
-
-1
-
-Established
-
-2.093665011
-
-4
-
-2
-
-Premium
-
-3.117035355
+| Rank | Segment ID | Segment name | Euclidean distance |
+| --- | --- | --- | --- |
+| 1 | 3 | At-Risk | 0.152947186 |
+| 2 | 0 | Budget | 1.708266476 |
+| 3 | 1 | Established | 2.093665011 |
+| 4 | 2 | Premium | 3.117035355 |
 
 The minimum Euclidean distance was 0.152947186, corresponding to segment 3.
 
@@ -2893,83 +2538,34 @@ Therefore, the new subscriber was manually assigned to the At-Risk segment.
 
 The short tenure, moderate viewing hours and monthly recharge amount are consistent with the characteristics of this segment.
 
-Step 6. Verify Against K-means Prediction
+##### Step 6. Verify Against K-means Prediction
 
 After completing the manual calculations, I supplied the standardised subscriber features to kmeans.predict().
 
-Verification
-
-Result
-
-Manual segment ID
-
-3
-
-Manual segment name
-
-At-Risk
-
-K-means predicted segment ID
-
-3
-
-K-means predicted segment name
-
-At-Risk
-
-Manual assignment agrees with predict
-
-Pass
+| Verification | Result |
+| --- | --- |
+| Manual segment ID | 3 |
+| Manual segment name | At-Risk |
+| K-means predicted segment ID | 3 |
+| K-means predicted segment name | At-Risk |
+| Manual assignment agrees with predict | Pass |
 
 The manual assignment was calculated directly using the Euclidean distance formula rather than using kmeans.predict() to obtain the answer.
 
 The prediction method was used only to confirm the manually calculated assignment.
 
-Assignment Reference Verification
+##### Assignment Reference Verification
 
-Checkpoint
-
-Approximate reference
-
-Actual
-
-Result
-
-Nearest segment
-
-At-Risk
-
-At-Risk
-
-Pass
-
-Nearest distance
-
-0.15
-
-0.152947186
-
-Pass
-
-Second-nearest distance
-
-1.7
-
-1.708266476
-
-Pass
-
-Manual and model assignments agree
-
-Yes
-
-Yes
-
-Pass
+| Checkpoint | Approximate reference | Actual | Result |
+| --- | --- | --- | --- |
+| Nearest segment | At-Risk | At-Risk | Pass |
+| Nearest distance | 0.15 | 0.152947186 | Pass |
+| Second-nearest distance | 1.7 | 1.708266476 | Pass |
+| Manual and model assignments agree | Yes | Yes | Pass |
 
 The assignment results matched the official K=4 reference checkpoints.
 
-C2(d). Generate the Subscriber Segment File
+#### C2(d). Generate the Subscriber Segment File
 
 I created the required subscriber segmentation file at:
 
@@ -2979,21 +2575,11 @@ The file contains one record for every cleaned subscriber.
 
 The required columns are:
 
-Column
-
-Description
-
-subscriber_id
-
-Unique subscriber identifier
-
-segment_id
-
-Cluster label assigned by K-means
-
-segment_name
-
-Business name assigned to the cluster
+| Column | Description |
+| --- | --- |
+| subscriber_id | Unique subscriber identifier |
+| segment_id | Cluster label assigned by K-means |
+| segment_name | Business name assigned to the cluster |
 
 The CSV was written without the pandas index.
 
@@ -3001,145 +2587,42 @@ After saving the file, I loaded it again and verified the number of records, col
 
 I also confirmed that the saved subscriber IDs matched the cleaned subscriber dataset and that the saved records matched the generated segmentation table.
 
-Saved Segment Distribution
-
-Segment ID
-
-Segment name
-
-Number of records
-
-0
-
-Budget
-
-593
-
-1
-
-Established
-
-543
-
-2
-
-Premium
-
-480
-
-3
-
-At-Risk
-
-784
-
-Total
-
-
-
-2400
-
-First Five Saved Segment Records
-
-subscriber_id
-
-segment_id
-
-segment_name
-
-TP01119
-
-0
-
-Budget
-
-TP01122
-
-3
-
-At-Risk
-
-TP01077
-
-3
-
-At-Risk
-
-TP00183
-
-3
-
-At-Risk
-
-TP01992
-
-3
-
-At-Risk
-
-Segment File Verification
-
-Checkpoint
-
-Expected
-
-Actual
-
-Result
-
-Total records
-
-2400
-
-2400
-
-Pass
-
-Number of columns
-
-3
-
-3
-
-Pass
-
-Unique subscriber IDs
-
-2400
-
-2400
-
-Pass
-
-Missing values
-
-0
-
-0
-
-Pass
-
-Number of segment IDs
-
-4
-
-4
-
-Pass
-
-Number of business segment names
-
-4
-
-4
-
-Pass
+#### Saved Segment Distribution
+
+| Segment ID | Segment name | Number of records |
+| --- | --- | --- |
+| 0 | Budget | 593 |
+| 1 | Established | 543 |
+| 2 | Premium | 480 |
+| 3 | At-Risk | 784 |
+| Total |  | 2400 |
+
+#### First Five Saved Segment Records
+
+| subscriber_id | segment_id | segment_name |
+| --- | --- | --- |
+| TP01119 | 0 | Budget |
+| TP01122 | 3 | At-Risk |
+| TP01077 | 3 | At-Risk |
+| TP00183 | 3 | At-Risk |
+| TP01992 | 3 | At-Risk |
+
+#### Segment File Verification
+
+| Checkpoint | Expected | Actual | Result |
+| --- | --- | --- | --- |
+| Total records | 2400 | 2400 | Pass |
+| Number of columns | 3 | 3 | Pass |
+| Unique subscriber IDs | 2400 | 2400 | Pass |
+| Missing values | 0 | 0 | Pass |
+| Number of segment IDs | 4 | 4 | Pass |
+| Number of business segment names | 4 | 4 | Pass |
 
 The file existence, record count and segment distribution were also independently checked using PowerShell.
 
 The generated segment file will be used in C4 to attach subscriber segment names to the revenue-at-risk priority list and in Part D to support subscriber-specific recommendations.
 
-C2 Conclusion
+#### C2 Conclusion
 
 I successfully profiled and named four subscriber segments using their tenure, television viewing activity, monthly recharge amount and observed churn rate.
 
@@ -3150,8 +2633,6 @@ The manual standardisation and Euclidean distance calculations assigned the new 
 Finally, I generated and verified the required segments.csv file containing all 2400 cleaned subscribers.
 
 All C2 implementation and reference verification checks passed.
-
-
 
 ### C3. Collinearity and a Spend Model with Ridge and Lasso
 
@@ -3531,59 +3012,33 @@ The eliminated tenure feature also provides limited additional predictive value 
 
 The selected coefficients should not be interpreted as proof that the eliminated features have no business relevance or causal relationship with spending.
 
-C3(d). Coefficient Stability Experiment
+#### C3(d). Coefficient Stability Experiment
 
-Objective
+##### Objective
 
 The purpose of this experiment was to examine whether Ridge produces more stable individual coefficients than ordinary Linear Regression when the input features are strongly correlated.
 
 I focused on the coefficient of hours_watched_per_week because it had strong correlations with the other viewing features.
 
-Experimental Configuration
+##### Experimental Configuration
 
-Component
-
-Configuration
-
-Original regression training records
-
-1508
-
-Number of subsamples
-
-5
-
-Subsample fraction
-
-0.8
-
-Random states
-
-0, 1, 2, 3, 4
-
-Records per subsample
-
-1206
-
-Coefficient examined
-
-hours_watched_per_week
-
-Model 1
-
-StandardScaler + LinearRegression
-
-Model 2
-
-StandardScaler + Ridge(alpha=30)
-
-Standard deviation definition
-
-Population, ddof=0
+| Component | Configuration |
+| --- | --- |
+| Original regression training records | 1508 |
+| Number of subsamples | 5 |
+| Subsample fraction | 0.8 |
+| Random states | 0, 1, 2, 3, 4 |
+| Records per subsample | 1206 |
+| Coefficient examined | hours_watched_per_week |
+| Model 1 | StandardScaler + LinearRegression |
+| Model 2 | StandardScaler + Ridge(alpha=30) |
+| Standard deviation definition | Population, ddof=0 |
 
 For every random state, I selected an 80% subsample of the regression training rows using:
 
+```python
 X_train.sample(frac=0.8, random_state=k)
+```
 
 The corresponding target values were selected using the sampled row indices.
 
@@ -3593,91 +3048,34 @@ Each pipeline fitted its own StandardScaler using the selected subsample rather 
 
 I extracted the coefficient of hours_watched_per_week from both fitted models after every iteration.
 
-Actual Coefficient Stability Results
+##### Actual Coefficient Stability Results
 
-Random state
-
-Subsample records
-
-Linear Regression coefficient
-
-Ridge coefficient (alpha=30)
-
-0
-
-1206
-
--5.731495
-
-13.259816
-
-1
-
-1206
-
--1.712164
-
-15.553740
-
-2
-
-1206
-
--4.838557
-
-13.581189
-
-3
-
-1206
-
--7.736449
-
-13.023673
-
-4
-
-1206
-
--4.733469
-
-13.786055
+| Random state | Subsample records | Linear Regression coefficient | Ridge coefficient (alpha=30) |
+| --- | --- | --- | --- |
+| 0 | 1206 | -5.731495 | 13.259816 |
+| 1 | 1206 | -1.712164 | 15.553740 |
+| 2 | 1206 | -4.838557 | 13.581189 |
+| 3 | 1206 | -7.736449 | 13.023673 |
+| 4 | 1206 | -4.733469 | 13.786055 |
 
 The Linear Regression coefficients varied considerably across the five training subsamples.
 
 The Ridge coefficients remained more closely grouped.
 
-Population Standard Deviation
+##### Population Standard Deviation
 
 I calculated the population standard deviation of the five coefficients using:
 
+```python
 np.std(coefficients, ddof=0)
+```
 
 The population standard deviation was used explicitly rather than the sample standard deviation.
 
-Model
-
-Actual population SD
-
-Reference population SD
-
-Result
-
-Linear Regression
-
-1.945144
-
-Approximately 1.95
-
-Pass
-
-Ridge (alpha=30)
-
-0.895522
-
-Approximately 0.90
-
-Pass
+| Model | Actual population SD | Reference population SD | Result |
+| --- | --- | --- | --- |
+| Linear Regression | 1.945144 | Approximately 1.95 | Pass |
+| Ridge (alpha=30) | 0.895522 | Approximately 0.90 | Pass |
 
 The reduction in coefficient standard deviation was calculated as:
 
@@ -3689,7 +3087,7 @@ Ridge reduced the observed coefficient standard deviation by approximately 53.96
 
 This demonstrates that the Ridge coefficient was more stable across the five sampled training datasets.
 
-Interpretation of Coefficient Stability
+##### Interpretation of Coefficient Stability
 
 When predictors are strongly correlated, ordinary Linear Regression may distribute their effects differently following small changes in the training data. Ridge reduces this sensitivity by penalising large coefficients, which can produce more stable coefficient estimates even when overall predictive performance is similar.
 
@@ -3699,99 +3097,26 @@ The stability experiment supports using regularisation when individual coefficie
 
 It does not establish a causal relationship between viewing hours and future spending.
 
-C3 Acceptance Criteria Verification
+#### C3 Acceptance Criteria Verification
 
-Requirement
+| Requirement | Actual result | Status |
+| --- | --- | --- |
+| Four-feature correlation matrix | Generated | Pass |
+| All pairs above absolute correlation 0.9 | Five pairs identified | Pass |
+| Correct retained subscriber population | 1886 | Pass |
+| Correct regression training size | 1508 | Pass |
+| Correct regression test size | 378 | Pass |
+| Three regression pipelines | Implemented | Pass |
+| Five-fold cross-validation | Completed | Pass |
+| Ridge best alpha | 0.01 | Pass |
+| Lasso best alpha | 0.1 | Pass |
+| Test R-squared, MAE and RMSE | Reported for all models | Pass |
+| Exact zero Lasso coefficients | Three expected features | Pass |
+| Five 80% training subsamples | Completed | Pass |
+| Population standard deviation | ddof=0 | Pass |
+| Ridge coefficient SD smaller | 0.895522 versus 1.945144 | Pass |
 
-Actual result
-
-Status
-
-Four-feature correlation matrix
-
-Generated
-
-Pass
-
-All pairs above absolute correlation 0.9
-
-Five pairs identified
-
-Pass
-
-Correct retained subscriber population
-
-1886
-
-Pass
-
-Correct regression training size
-
-1508
-
-Pass
-
-Correct regression test size
-
-378
-
-Pass
-
-Three regression pipelines
-
-Implemented
-
-Pass
-
-Five-fold cross-validation
-
-Completed
-
-Pass
-
-Ridge best alpha
-
-0.01
-
-Pass
-
-Lasso best alpha
-
-0.1
-
-Pass
-
-Test R-squared, MAE and RMSE
-
-Reported for all models
-
-Pass
-
-Exact zero Lasso coefficients
-
-Three expected features
-
-Pass
-
-Five 80% training subsamples
-
-Completed
-
-Pass
-
-Population standard deviation
-
-ddof=0
-
-Pass
-
-Ridge coefficient SD smaller
-
-0.895522 versus 1.945144
-
-Pass
-
-C3 Conclusion
+#### C3 Conclusion
 
 I identified five highly correlated feature pairs among the subscriber viewing variables, confirming the presence of substantial collinearity.
 
@@ -4172,9 +3497,6 @@ These outputs provide structured subscriber information for the support copilot 
 
 All numerical and output file acceptance criteria for Part C were satisfied.
 
-
-
-
 ## Part D — Support Copilot: Prompts, Validation, Retrieval and Retention Briefs
 
 Part D extends the data analysis and machine learning components developed in Parts A, B and C by introducing a language-model-based support and retention copilot.
@@ -4287,57 +3609,40 @@ mock_llm.reset()
 
 ##### Missing Authorization Header
 
-Missing Authorization Header
-
 I submitted a request without the Authorization header.
 
 Actual result:
 
+```text
 Missing Authorization: 401
+```
 
 The mock returned HTTP 401 because the request did not contain valid Bearer authentication.
 
-Incorrect Endpoint URL
+##### Incorrect Endpoint URL
 
 I submitted a request to an incorrect endpoint URL after resetting the mock.
 
 Actual result:
 
+```text
 Wrong URL: 404
+```
 
 The mock returned HTTP 404 because the requested endpoint did not match the configured URL.
 
-Reference Verification
+##### Reference Verification
 
-Demonstration
-
-Reference status
-
-Actual status
-
-Result
-
-Missing Authorization header
-
-401
-
-401
-
-Pass
-
-Incorrect endpoint URL
-
-404
-
-404
-
-Pass
+| Demonstration | Reference status | Actual status | Result |
+| --- | --- | --- | --- |
+| Missing Authorization header | 401 | 401 | Pass |
+| Incorrect endpoint URL | 404 | 404 | Pass |
 
 Both responses matched the official reference values.
 
 Authentication and endpoint errors are not retryable because repeating an incorrectly configured request would not resolve the underlying problem.
 
-D1(c). Response Truncation Demonstration
+#### D1(c). Response Truncation Demonstration
 
 I reset the mock and submitted a chat request with max_tokens set to 3.
 
@@ -4347,108 +3652,77 @@ When finish_reason is length, the client issues a RuntimeWarning to indicate tha
 
 Actual result:
 
+```text
 Truncated text: I am
 Finish reason: length
+```
 
 The following warning was also produced:
 
+```text
 RuntimeWarning: LLM response truncated: finish_reason=length
+```
 
-Checkpoint
-
-Expected
-
-Actual
-
-Result
-
-max_tokens
-
-3
-
-3
-
-Pass
-
-Finish reason
-
-length
-
-length
-
-Pass
-
-Truncation warning
-
-Generated
-
-Generated
-
-Pass
+| Checkpoint | Expected | Actual | Result |
+| --- | --- | --- | --- |
+| max_tokens | 3 | 3 | Pass |
+| Finish reason | length | length | Pass |
+| Truncation warning | Generated | Generated | Pass |
 
 The warning is intentional and does not indicate that the Python script failed.
 
 Although the request returned HTTP 200, the generated response was incomplete. This demonstrates why checking the HTTP status alone is insufficient to determine whether a generated answer is complete.
 
-D1(d). Demonstration of Stateless Conversation Behaviour
+#### D1(d). Demonstration of Stateless Conversation Behaviour
 
 I conducted two independent experiments to demonstrate that the chat API does not automatically retain conversation history.
 
 The mock counter was reset before each experiment.
 
-Experiment 1: Without Conversation History
+##### Experiment 1: Without Conversation History
 
 The user message was:
 
+```text
 What is my name?
+```
 
 No previous conversation messages were included in the request.
 
 Actual response:
 
+```text
 I do not know your name.
+```
 
-Experiment 2: With Conversation History
+##### Experiment 2: With Conversation History
 
 The second request included the earlier user message stating:
 
+```text
 My name is Asha.
+```
 
 An assistant reply and the subsequent question were included in the same messages list.
 
 The final user question was:
 
+```text
 What is my name?
+```
 
 Actual response:
 
+```text
 Your name is Asha.
+```
 
-Conversation History Verification
+##### Conversation History Verification
 
-Experiment
-
-Expected response
-
-Actual response
-
-Result
-
-Without history
-
-I do not know your name.
-
-I do not know your name.
-
-Pass
-
-With history
-
-Your name is Asha.
-
-Your name is Asha.
-
-Pass
+| Experiment | Expected response | Actual response | Result |
+| --- | --- | --- | --- |
+| Without history | I do not know your name. | I do not know your name. | Pass |
+| With history | Your name is Asha. | Your name is Asha. | Pass |
 
 Both responses matched the official reference exactly.
 
@@ -4456,7 +3730,7 @@ The experiment demonstrates that conversation context must be explicitly include
 
 The application is responsible for maintaining and supplying relevant conversation history rather than assuming that the API remembers earlier requests.
 
-D1(e). Rate-Limit Recovery Experiment
+#### D1(e). Rate-Limit Recovery Experiment
 
 I reset the mock and client counters before executing a loop of 30 simple chat requests.
 
@@ -4466,39 +3740,13 @@ Every ninth POST request receives an HTTP 429 response.
 
 The client detects the rate-limit response, waits for the appropriate exponential backoff delay and retries the request.
 
-Actual Experiment Results
+##### Actual Experiment Results
 
-Metric
-
-Reference
-
-Actual
-
-Result
-
-Requested successful calls
-
-30
-
-30
-
-Pass
-
-Recovered rate-limited responses
-
-3
-
-3
-
-Pass
-
-Total POST requests
-
-33
-
-33
-
-Pass
+| Metric | Reference | Actual | Result |
+| --- | --- | --- | --- |
+| Requested successful calls | 30 | 30 | Pass |
+| Recovered rate-limited responses | 3 | 3 | Pass |
+| Total POST requests | 33 | 33 | Pass |
 
 The observed relationship between successful requests and POST attempts was:
 
@@ -4514,7 +3762,7 @@ The client was still configured to permit up to three retries if necessary.
 
 All 30 requested chat completions were completed successfully.
 
-D1(f). Live API Configuration
+#### D1(f). Live API Configuration
 
 The client supports both offline and live execution without requiring changes to its source code.
 
@@ -4522,25 +3770,12 @@ Mock mode is the default execution mode.
 
 The following environment variables configure live execution:
 
-Environment variable
-
-Purpose
-
-LLM_MODE
-
-Selects mock or live execution
-
-LLM_API_KEY
-
-Live API credential
-
-OPENROUTER_API_KEY
-
-Alternative environment variable for the live credential
-
-LLM_URL
-
-Optional endpoint override
+| Environment variable | Purpose |
+| --- | --- |
+| LLM_MODE | Selects mock or live execution |
+| LLM_API_KEY | Live API credential |
+| OPENROUTER_API_KEY | Alternative environment variable for the live credential |
+| LLM_URL | Optional endpoint override |
 
 When LLM_MODE is set to live, the client uses requests.post() instead of mock_llm.post().
 
@@ -4550,8 +3785,10 @@ The default live endpoint is the OpenRouter-compatible endpoint specified by the
 
 For offline reproduction in PowerShell, the execution mode can be set using:
 
+```powershell
 $env:LLM_MODE = "mock"
 python llm_client.py
+```
 
 To configure live mode, LLM_MODE must be set to live and a valid API credential must be supplied through the supported environment variables.
 
@@ -4561,40 +3798,25 @@ Live API execution was not tested because the project requires offline grading u
 
 All reported results were obtained using offline mock mode.
 
-D1(g). Reusable Client Components
+#### D1(g). Reusable Client Components
 
 The API client also provides functions that support the later Part D tasks.
 
-Function
-
-Purpose
-
-call_llm()
-
-Sends chat requests, handles responses and retries rate limits
-
-reset_stats()
-
-Resets client-side experiment counters
-
-reset_experiment()
-
-Resets both mock and client experiment state
-
-prompt_to_text()
-
-Converts LangChain prompt messages into API-compatible messages and returns generated text
-
-demonstrate()
-
-Executes the reproducible D1 demonstrations
+| Function | Purpose |
+| --- | --- |
+| call_llm() | Sends chat requests, handles responses and retries rate limits |
+| reset_stats() | Resets client-side experiment counters |
+| reset_experiment() | Resets both mock and client experiment state |
+| prompt_to_text() | Converts LangChain prompt messages into API-compatible messages and returns generated text |
+| demonstrate() | Executes the reproducible D1 demonstrations |
 
 The LangChain adapter allows the same API client to be reused in the ticket classification and structured extraction pipelines.
 
 Centralising request handling avoids implementing separate authentication and rate-limit logic for every copilot component.
 
-D1 Actual Execution Output
+#### D1 Actual Execution Output
 
+```text
 PART D1 - RELIABLE CHAT API CLIENT
 Missing Authorization: 401
 Wrong URL: 404
@@ -4607,140 +3829,40 @@ Successful calls: 30
 Rate limits recovered: 3
 Total POST calls: 33
 All D1 demonstrations passed.
+```
 
 Python syntax validation was also completed successfully using:
 
+```powershell
 python -m py_compile llm_client.py
-
-D1 Acceptance Criteria Summary
-
-Requirement
-
-Actual result
-
-Status
-
-Required call_llm signature
-
-Implemented
-
-Pass
-
-Authorization and Content-Type headers
-
-Implemented
-
-Pass
-
-Required payload fields
-
-Implemented
-
-Pass
-
-Default offline execution
-
-Verified
-
-Pass
-
-HTTP 200 response handling
-
-Implemented
-
-Pass
-
-Retry HTTP 429 only
-
-Implemented
-
-Pass
-
-Maximum three retries
-
-Implemented
-
-Pass
-
-Exponential backoff
-
-Implemented
-
-Pass
-
-Non-retryable HTTP error handling
-
-Implemented
-
-Pass
-
-Missing Authorization demonstration
-
-401
-
-Pass
-
-Incorrect endpoint demonstration
-
-404
-
-Pass
-
-Token-limit demonstration
-
-length
-
-Pass
-
-Conversation without history
-
-Exact reference response
-
-Pass
-
-Conversation with history
-
-Exact reference response
-
-Pass
-
-Successful calls
-
-30
-
-Pass
-
-Recovered rate limits
-
-3
-
-Pass
-
-Total POST requests
-
-33
-
-Pass
-
-Live configuration switch
-
-Implemented
-
-Pass
-
-Real API credentials excluded from source
-
-Yes
-
-Pass
-
-Function docstrings
-
-Included
-
-Pass
-
-D1 Limitations
+```
+
+#### D1 Acceptance Criteria Summary
+
+| Requirement | Actual result | Status |
+| --- | --- | --- |
+| Required call_llm signature | Implemented | Pass |
+| Authorization and Content-Type headers | Implemented | Pass |
+| Required payload fields | Implemented | Pass |
+| Default offline execution | Verified | Pass |
+| HTTP 200 response handling | Implemented | Pass |
+| Retry HTTP 429 only | Implemented | Pass |
+| Maximum three retries | Implemented | Pass |
+| Exponential backoff | Implemented | Pass |
+| Non-retryable HTTP error handling | Implemented | Pass |
+| Missing Authorization demonstration | 401 | Pass |
+| Incorrect endpoint demonstration | 404 | Pass |
+| Token-limit demonstration | length | Pass |
+| Conversation without history | Exact reference response | Pass |
+| Conversation with history | Exact reference response | Pass |
+| Successful calls | 30 | Pass |
+| Recovered rate limits | 3 | Pass |
+| Total POST requests | 33 | Pass |
+| Live configuration switch | Implemented | Pass |
+| Real API credentials excluded from source | Yes | Pass |
+| Function docstrings | Included | Pass |
+
+#### D1 Limitations
 
 The offline mock provides deterministic responses and predictable rate-limit behaviour. A real hosted language model may introduce variable response quality, network failures, different rate-limit policies and additional operational costs.
 
@@ -4748,7 +3870,7 @@ The experiment verified recovery from individual rate-limit events. It did not r
 
 Live endpoint execution remains untested.
 
-D1 Conclusion
+#### D1 Conclusion
 
 I implemented a reusable offline-first chat API client that handles authentication, payload construction, response validation, rate-limit recovery and truncated responses.
 
@@ -4761,3 +3883,182 @@ The rate-limit experiment completed all 30 requested chat completions, recovered
 All required offline demonstration results matched the official reference checkpoints.
 
 The client will be reused in the classification, structured extraction, policy assistant and retention brief components developed in the remaining Part D tasks.
+
+### D2. Prompt Design and Few-Shot Classification
+
+#### Objective and dataset
+
+I compared three prompt designs using the same offline mock and reusable D1 API client. The implementation is in `ticket_classifier.py`.
+
+| Input | Records | Purpose |
+|---|---:|---|
+| data/raw/tickets.csv | 150 | Evaluation tickets |
+| data/raw/few_shot_examples.csv | 13 | Labelled examples |
+| Unreadable tickets containing only `...` | 4 | Excluded from D2, retained for D3 |
+| Readable tickets | 146 | Evaluated in original order |
+
+The ticket columns are `ticket_id`, `subscriber_id`, `text`, and `true_category`; the example columns are `text` and `label`. The four allowed labels are `billing`, `signal`, `plan_change`, and `cancellation`. Only an exact match to an allowed label counts as valid.
+
+#### LangChain pipeline
+
+I used `ChatPromptTemplate.from_messages` with system and human messages, the D1 adapter and the output parser:
+
+```python
+prompt | prompt_to_text | StrOutputParser()
+```
+
+The adapter maps LangChain system, human and ai messages to API system, user and assistant roles. The parser returns text; exact-label validity and accuracy are evaluated separately. The human message contains the ticket text. I reset the mock and client counters before each independent run.
+
+#### Weak prompt
+
+```text
+TICKET CLASSIFIER. Classify the ticket.
+```
+
+Actual example response:
+
+```text
+This looks like a cancellation ticket because the customer mentions cancel.
+```
+
+The response contains a category but fails the exact-label requirement. Zero valid labels does not mean that every explanatory sentence identified the wrong underlying category.
+
+#### Strong zero-shot prompt
+
+```text
+TICKET CLASSIFIER. You are a Tata Play customer support classifier. Classify the customer's ticket into exactly one of these four labels: billing, signal, plan_change, cancellation. Respond with only the label. Do not create new labels.
+```
+
+The prompt specifies the role, task, allowed labels and output constraint. The actual example response was `cancellation`. No labelled examples were included.
+
+#### Few-shot prompt
+
+The few-shot prompt uses the complete strong zero-shot system prompt followed by all 13 supplied examples, in their original order:
+
+```text
+Ticket: Money was debited for my recharge but the balance did not update.
+Label: billing
+
+Ticket: I see two charges for one recharge and need a refund.
+Label: billing
+
+Ticket: The bill has an extra add-on pack charge that I did not order.
+Label: billing
+
+Ticket: Payment went through yesterday but the connection is still off.
+Label: billing
+
+Ticket: The screen shows no signal and the box keeps restarting.
+Label: signal
+
+Ticket: Pixelation and freezing on all channels in the evening.
+Label: signal
+
+Ticket: The picture goes black on the sports channels.
+Label: signal
+
+Ticket: I would like to upgrade my pack to the Premium plan.
+Label: plan_change
+
+Ticket: Please remove the add-on pack from my plan next month.
+Label: plan_change
+
+Ticket: Can I get the HD channels on my current plan?
+Label: plan_change
+
+Ticket: Please close my account, I am moving to another city.
+Label: cancellation
+
+Ticket: I want to cancel the subscription and return the box.
+Label: cancellation
+
+Ticket: Kindly stop the service and disconnect the connection.
+Label: cancellation
+```
+
+There are four billing examples and three examples for each other category. The mock adds weight to words associated with exactly one label in these examples. The actual example response was `cancellation`.
+
+#### Actual prompt comparison
+
+| Metric | Weak | Strong zero-shot | Few-shot |
+|---|---:|---:|---:|
+| Tickets evaluated | 146 | 146 | 146 |
+| Valid labels | 0 | 146 | 146 |
+| Valid-label percentage | 0.00% | 100.00% | 100.00% |
+| Correct predictions | 0 | 123 | 142 |
+| Incorrect predictions | 146 | 23 | 4 |
+| Accuracy | 0.0000% | 84.2466% | 97.2603% |
+| Recovered rate limits | 18 | 18 | 18 |
+| POST requests | 164 | 164 | 164 |
+
+Accuracy is calculated as correct predictions divided by 146, multiplied by 100. Few-shot prompting added 19 correct classifications, improved accuracy by 13.0137 percentage points and reduced the number of errors by 82.61% (`(23 - 4) / 23 * 100`). The strong prompt fixed output-format compliance, while the examples improved classification accuracy.
+
+The three independent experiments completed 438 successful requests, recovered 54 rate limits and made 492 POST requests. Each run required 146 + 18 = 164 POST attempts. All reference counts matched exactly.
+
+#### Few-shot misclassification analysis
+
+| Ticket ID | True category | Zero-shot | Few-shot |
+|---|---|---|---|
+| T0041 | plan_change | billing | billing |
+| T0094 | cancellation | signal | signal |
+| T0110 | signal | signal | cancellation |
+| T0136 | signal | signal | cancellation |
+
+**T0041**
+
+> Subscriber ID TP01253. My last recharge went through fine, now I want to move to the Premium plan.
+
+The recharge was successful and is only background information. The actual request is to change the plan, but both prompts prioritised billing-related language.
+
+**T0094**
+
+> I want to cancel my subscription because the picture keeps freezing.
+
+The signal problem is the reason for cancellation. Both prompts focused on the technical issue instead of the primary requested action.
+
+**T0110**
+
+> Subscriber ID TP00447. I do not want to cancel, but there is no signal since last night.
+
+The customer explicitly rejects cancellation and requests help with the signal. The few-shot prediction failed to handle negation, although the zero-shot prediction was correct.
+
+**T0136**
+
+> Subscriber ID TP02248. I do not want to cancel, but there is no signal since last night. Please help.
+
+This shows the same negation problem as T0110. The requested assistance is technical, not cancellation.
+
+All four errors involve multiple possible intents. The mock's keyword and example-based scoring does not reliably distinguish the requested action from background details, reasons for a request or negated intentions. Few-shot prompting improved overall accuracy but made two previously correct predictions incorrect.
+
+I would instruct a real classifier to prioritise the requested action and ignore negated intentions, and add examples covering these cases before evaluating on a separate dataset. These are proposed improvements, not changes made to the supplied 13-example experiment or mock.
+
+#### Chain-of-thought prompting
+
+Additional reasoning can be worth the token cost for complex multi-step tasks, such as interpreting conflicting policy conditions. It is unnecessary for this simple four-label output task, where few-shot prompting already achieves 97.26% accuracy.
+
+#### Output file and verification
+
+The script saves `outputs/ticket_classification.csv` without the pandas index. The required header is:
+
+```text
+ticket_id,true_category,zero_shot,few_shot
+```
+
+| Verification | Actual | Status |
+|---|---|---|
+| File exists | Yes | Pass |
+| Records | 146 | Pass |
+| Unique ticket IDs | 146 | Pass |
+| Columns | 4, in required order | Pass |
+| Few-shot errors | 4 | Pass |
+| Weak reference counts | 0 valid, 0 correct, 18 recovered, 164 POSTs | Pass |
+| Zero-shot reference counts | 146 valid, 123 correct, 18 recovered, 164 POSTs | Pass |
+| Few-shot reference counts | 146 valid, 142 correct, 18 recovered, 164 POSTs | Pass |
+
+PowerShell independently confirmed the file existence, row count, header and four error records. The Python script also reloads the CSV and checks that the saved records match its generated predictions.
+
+#### D2 Limitations and Conclusion
+
+These results describe a synthetic dataset and a deterministic mock, not real customer support accuracy. A production classifier would need representative data, independent evaluation and a fallback for ambiguous requests.
+
+Strong zero-shot prompting produced valid labels for all 146 readable tickets and correctly classified 123. Few-shot prompting increased the correct count to 142 while preserving exact-label compliance. All D2 numerical reference checks passed, and the required CSV was generated. D3, D4 and D5 remain to be implemented.
