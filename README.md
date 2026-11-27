@@ -60,6 +60,10 @@ python scripts/build_database.py
 python scripts/run_queries.py
 python scripts/churn_features.py
 python scripts/churn_prediction.py
+python scripts/subscriber_segmentation.py
+python scripts/spend_prediction.py
+python scripts/revenue_at_risk.py
+python llm_client.py
 ```
 
 ## Part A - Data Foundation
@@ -4167,3 +4171,593 @@ The two required output files were generated:
 These outputs provide structured subscriber information for the support copilot implementation in Part D.
 
 All numerical and output file acceptance criteria for Part C were satisfied.
+
+
+
+
+## Part D — Support Copilot: Prompts, Validation, Retrieval and Retention Briefs
+
+Part D extends the data analysis and machine learning components developed in Parts A, B and C by introducing a language-model-based support and retention copilot.
+
+The support copilot is designed to classify customer tickets, extract structured information, answer policy questions using retrieved context and generate subscriber-specific retention briefs.
+
+The implementation uses the supplied offline mock chat API, LangChain Core, Pydantic and ChromaDB.
+
+The supplied mock_llm.py and generate_data.py files remain unchanged.
+
+### D1. A Reliable Client for the Chat API
+
+#### Objective
+
+The objective of this task is to build a reusable chat API client that handles authentication, request construction, successful responses, rate limiting, invalid requests and response truncation.
+
+I implemented the client in `llm_client.py` in the project root.
+
+The client uses the supplied offline mock API by default, allowing the project to run without a paid API subscription, real credentials or network access for chat completion requests.
+
+#### D1(a). Client Configuration and Implementation
+
+The main client function has the following signature:
+
+```python
+call_llm(messages, temperature=0.0, max_tokens=300)
+```
+
+The function accepts a list of chat messages and returns the generated response text when the request succeeds.
+
+##### Client Configuration
+
+| Parameter | Configuration |
+|---|---|
+| Default execution mode | Mock |
+| Model | openai/gpt-4o-mini |
+| Default temperature | 0.0 |
+| Default max_tokens | 300 |
+| Content-Type | application/json |
+| Authorization format | Bearer authentication |
+| Base retry delay | 0.05 seconds |
+| Maximum retries | 3 |
+| Retryable HTTP status | 429 only |
+
+The request headers contain the Authorization and Content-Type fields.
+
+The request payload contains the model name, messages, temperature and max_tokens.
+
+In offline mode, the client calls `mock_llm.post()` using `mock_llm.URL`.
+
+The offline authentication value is a non-secret placeholder accepted by the supplied mock. It is not a real API credential.
+
+##### HTTP Response Handling
+
+| HTTP status | Meaning | Client behaviour |
+|---:|---|---|
+| 200 | Successful request | Return generated response text |
+| 400 | Invalid request | Raise an error without retrying |
+| 401 | Authentication failure | Raise an error without retrying |
+| 404 | Endpoint not found | Raise an error without retrying |
+| 429 | Rate limit exceeded | Retry with exponential backoff |
+| Other non-200 statuses | Unexpected API failure | Raise an error without retrying |
+
+The generated response text is extracted from:
+
+```python
+response.json()["choices"][0]["message"]["content"]
+```
+
+The client checks the HTTP status before attempting to return the generated text.
+
+##### Exponential Backoff
+
+I configured the following retry constants:
+
+```python
+BASE_DELAY = 0.05
+MAX_RETRIES = 3
+```
+
+The waiting time before each retry is calculated using:
+
+```python
+BASE_DELAY * 2 ** n
+```
+
+Here, n represents the retry number starting from zero.
+
+| Retry | n | Waiting time |
+|---|---:|---:|
+| First retry | 0 | 0.05 seconds |
+| Second retry | 1 | 0.10 seconds |
+| Third retry | 2 | 0.20 seconds |
+
+Only HTTP 429 responses trigger this retry mechanism.
+
+If the initial request and all three retries fail because of rate limiting, the client raises an error rather than retrying indefinitely.
+
+The client maintains request and rate-limit counters to support reproducible experiments in subsequent tasks.
+
+Every function in llm_client.py contains a docstring describing its purpose.
+
+#### D1(b). Authentication and Endpoint Error Demonstrations
+
+I reset the mock counter before each independent demonstration using:
+
+```python
+mock_llm.reset()
+```
+
+##### Missing Authorization Header
+
+Missing Authorization Header
+
+I submitted a request without the Authorization header.
+
+Actual result:
+
+Missing Authorization: 401
+
+The mock returned HTTP 401 because the request did not contain valid Bearer authentication.
+
+Incorrect Endpoint URL
+
+I submitted a request to an incorrect endpoint URL after resetting the mock.
+
+Actual result:
+
+Wrong URL: 404
+
+The mock returned HTTP 404 because the requested endpoint did not match the configured URL.
+
+Reference Verification
+
+Demonstration
+
+Reference status
+
+Actual status
+
+Result
+
+Missing Authorization header
+
+401
+
+401
+
+Pass
+
+Incorrect endpoint URL
+
+404
+
+404
+
+Pass
+
+Both responses matched the official reference values.
+
+Authentication and endpoint errors are not retryable because repeating an incorrectly configured request would not resolve the underlying problem.
+
+D1(c). Response Truncation Demonstration
+
+I reset the mock and submitted a chat request with max_tokens set to 3.
+
+The client checks the finish_reason field in the API response.
+
+When finish_reason is length, the client issues a RuntimeWarning to indicate that the response was truncated by the token limit.
+
+Actual result:
+
+Truncated text: I am
+Finish reason: length
+
+The following warning was also produced:
+
+RuntimeWarning: LLM response truncated: finish_reason=length
+
+Checkpoint
+
+Expected
+
+Actual
+
+Result
+
+max_tokens
+
+3
+
+3
+
+Pass
+
+Finish reason
+
+length
+
+length
+
+Pass
+
+Truncation warning
+
+Generated
+
+Generated
+
+Pass
+
+The warning is intentional and does not indicate that the Python script failed.
+
+Although the request returned HTTP 200, the generated response was incomplete. This demonstrates why checking the HTTP status alone is insufficient to determine whether a generated answer is complete.
+
+D1(d). Demonstration of Stateless Conversation Behaviour
+
+I conducted two independent experiments to demonstrate that the chat API does not automatically retain conversation history.
+
+The mock counter was reset before each experiment.
+
+Experiment 1: Without Conversation History
+
+The user message was:
+
+What is my name?
+
+No previous conversation messages were included in the request.
+
+Actual response:
+
+I do not know your name.
+
+Experiment 2: With Conversation History
+
+The second request included the earlier user message stating:
+
+My name is Asha.
+
+An assistant reply and the subsequent question were included in the same messages list.
+
+The final user question was:
+
+What is my name?
+
+Actual response:
+
+Your name is Asha.
+
+Conversation History Verification
+
+Experiment
+
+Expected response
+
+Actual response
+
+Result
+
+Without history
+
+I do not know your name.
+
+I do not know your name.
+
+Pass
+
+With history
+
+Your name is Asha.
+
+Your name is Asha.
+
+Pass
+
+Both responses matched the official reference exactly.
+
+The experiment demonstrates that conversation context must be explicitly included in the request messages.
+
+The application is responsible for maintaining and supplying relevant conversation history rather than assuming that the API remembers earlier requests.
+
+D1(e). Rate-Limit Recovery Experiment
+
+I reset the mock and client counters before executing a loop of 30 simple chat requests.
+
+The supplied mock counts every invocation of post(), including unsuccessful requests.
+
+Every ninth POST request receives an HTTP 429 response.
+
+The client detects the rate-limit response, waits for the appropriate exponential backoff delay and retries the request.
+
+Actual Experiment Results
+
+Metric
+
+Reference
+
+Actual
+
+Result
+
+Requested successful calls
+
+30
+
+30
+
+Pass
+
+Recovered rate-limited responses
+
+3
+
+3
+
+Pass
+
+Total POST requests
+
+33
+
+33
+
+Pass
+
+The observed relationship between successful requests and POST attempts was:
+
+30 successful calls + 3 rate-limited attempts = 33 POST requests
+
+The rate-limited POST request positions were 9, 18 and 27.
+
+Each rate-limited request was successfully recovered on its first retry.
+
+Consequently, the first retry delay of 0.05 seconds was sufficient for each rate-limit event in this experiment.
+
+The client was still configured to permit up to three retries if necessary.
+
+All 30 requested chat completions were completed successfully.
+
+D1(f). Live API Configuration
+
+The client supports both offline and live execution without requiring changes to its source code.
+
+Mock mode is the default execution mode.
+
+The following environment variables configure live execution:
+
+Environment variable
+
+Purpose
+
+LLM_MODE
+
+Selects mock or live execution
+
+LLM_API_KEY
+
+Live API credential
+
+OPENROUTER_API_KEY
+
+Alternative environment variable for the live credential
+
+LLM_URL
+
+Optional endpoint override
+
+When LLM_MODE is set to live, the client uses requests.post() instead of mock_llm.post().
+
+The live API credential is read from the environment.
+
+The default live endpoint is the OpenRouter-compatible endpoint specified by the supplied mock, unless an alternative endpoint is configured.
+
+For offline reproduction in PowerShell, the execution mode can be set using:
+
+$env:LLM_MODE = "mock"
+python llm_client.py
+
+To configure live mode, LLM_MODE must be set to live and a valid API credential must be supplied through the supported environment variables.
+
+No real API credentials are hardcoded in the source code or committed to the repository.
+
+Live API execution was not tested because the project requires offline grading using the deterministic mock.
+
+All reported results were obtained using offline mock mode.
+
+D1(g). Reusable Client Components
+
+The API client also provides functions that support the later Part D tasks.
+
+Function
+
+Purpose
+
+call_llm()
+
+Sends chat requests, handles responses and retries rate limits
+
+reset_stats()
+
+Resets client-side experiment counters
+
+reset_experiment()
+
+Resets both mock and client experiment state
+
+prompt_to_text()
+
+Converts LangChain prompt messages into API-compatible messages and returns generated text
+
+demonstrate()
+
+Executes the reproducible D1 demonstrations
+
+The LangChain adapter allows the same API client to be reused in the ticket classification and structured extraction pipelines.
+
+Centralising request handling avoids implementing separate authentication and rate-limit logic for every copilot component.
+
+D1 Actual Execution Output
+
+PART D1 - RELIABLE CHAT API CLIENT
+Missing Authorization: 401
+Wrong URL: 404
+RuntimeWarning: LLM response truncated: finish_reason=length
+Truncated text: I am
+Finish reason: length
+Without history: I do not know your name.
+With history: Your name is Asha.
+Successful calls: 30
+Rate limits recovered: 3
+Total POST calls: 33
+All D1 demonstrations passed.
+
+Python syntax validation was also completed successfully using:
+
+python -m py_compile llm_client.py
+
+D1 Acceptance Criteria Summary
+
+Requirement
+
+Actual result
+
+Status
+
+Required call_llm signature
+
+Implemented
+
+Pass
+
+Authorization and Content-Type headers
+
+Implemented
+
+Pass
+
+Required payload fields
+
+Implemented
+
+Pass
+
+Default offline execution
+
+Verified
+
+Pass
+
+HTTP 200 response handling
+
+Implemented
+
+Pass
+
+Retry HTTP 429 only
+
+Implemented
+
+Pass
+
+Maximum three retries
+
+Implemented
+
+Pass
+
+Exponential backoff
+
+Implemented
+
+Pass
+
+Non-retryable HTTP error handling
+
+Implemented
+
+Pass
+
+Missing Authorization demonstration
+
+401
+
+Pass
+
+Incorrect endpoint demonstration
+
+404
+
+Pass
+
+Token-limit demonstration
+
+length
+
+Pass
+
+Conversation without history
+
+Exact reference response
+
+Pass
+
+Conversation with history
+
+Exact reference response
+
+Pass
+
+Successful calls
+
+30
+
+Pass
+
+Recovered rate limits
+
+3
+
+Pass
+
+Total POST requests
+
+33
+
+Pass
+
+Live configuration switch
+
+Implemented
+
+Pass
+
+Real API credentials excluded from source
+
+Yes
+
+Pass
+
+Function docstrings
+
+Included
+
+Pass
+
+D1 Limitations
+
+The offline mock provides deterministic responses and predictable rate-limit behaviour. A real hosted language model may introduce variable response quality, network failures, different rate-limit policies and additional operational costs.
+
+The experiment verified recovery from individual rate-limit events. It did not reproduce every possible production API failure or prolonged service outage.
+
+Live endpoint execution remains untested.
+
+D1 Conclusion
+
+I implemented a reusable offline-first chat API client that handles authentication, payload construction, response validation, rate-limit recovery and truncated responses.
+
+The authentication and endpoint demonstrations returned HTTP 401 and HTTP 404 respectively.
+
+The token-limit experiment returned finish_reason length, and the conversation history experiment demonstrated the stateless behaviour of the API.
+
+The rate-limit experiment completed all 30 requested chat completions, recovered three HTTP 429 responses and recorded a total of 33 POST requests.
+
+All required offline demonstration results matched the official reference checkpoints.
+
+The client will be reused in the classification, structured extraction, policy assistant and retention brief components developed in the remaining Part D tasks.
