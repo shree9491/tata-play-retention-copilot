@@ -67,6 +67,7 @@ $env:LLM_MODE = "mock"
 python llm_client.py
 python ticket_classifier.py
 python ticket_extractor.py
+python policy_assistant.py
 ```
 
 ## Part A - Data Foundation
@@ -4191,4 +4192,159 @@ PowerShell independently confirmed the file existence, line count, first two rec
 
 The deterministic mock corrects its predefined errors when it receives validation feedback. A real model may continue producing invalid responses, or return syntactically valid records with incorrect semantic content. Schema validation therefore does not establish that every extracted category, urgency or refund flag is factually correct.
 
-The bounded retry strategy recovered 28 initial failures and produced 146 valid records from 150 tickets, while routing four unreadable tickets for manual review. All numerical reference checks matched exactly. The same validation and retry principles will be reused for retention briefs in D5. D4 and D5 remain to be implemented.
+The bounded retry strategy recovered 28 initial failures and produced 146 valid records from 150 tickets, while routing four unreadable tickets for manual review. All numerical reference checks matched exactly. The same validation and retry principles will be reused for retention briefs in D5. D5 will reuse these validation principles.
+
+### D4. Retrieval-Augmented Policy Assistant
+
+#### D4(a) Chunking
+
+`policy_assistant.py` reads the five synthetic policy files as UTF-8 text. The function `chunk_text(text, size=400, overlap=60)` returns exact character slices starting at 0, 340, 680 and subsequent positions while `start + overlap < len(text)`. This avoids a final chunk consisting entirely of previously covered text.
+
+```python
+return [text[start:start + size]
+        for start in range(0, len(text) - overlap, size - overlap)]
+```
+
+| Policy file | 400/60 chunks | 200/30 chunks |
+|---|---:|---:|
+| cancellation_policy.txt | 2 | 4 |
+| plan_change_policy.txt | 3 | 5 |
+| recharge_and_refund_policy.txt | 3 | 6 |
+| retention_offers_policy.txt | 3 | 5 |
+| technical_support_policy.txt | 2 | 5 |
+| Total | 13 | 25 |
+
+#### D4(b) Embeddings and vector storage
+
+I used `embedding_functions.SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")`, not the ONNX alternative. The ChromaDB collection uses `chromadb.Client()` in memory and explicitly sets `configuration={"hnsw": {"space": "cosine"}}`. Each chunk has a unique filename-and-index ID and metadata fields `source` and `chunk`. `retrieve(query, k=3)` returns ranked dictionaries containing source, similarity (`1 - distance`) and original chunk text.
+
+The first successful run downloaded the pretrained model (90.9 MB weights) to the local Hugging Face cache. Internet access is needed for the initial model download, but no hosted LLM or paid API key is required. The unauthenticated-download and Windows symlink warnings did not prevent execution. Model weights and vector indexes are not required in the repository.
+
+#### D4(c) Retrieval evaluation
+
+The evaluation file `data/raw/policy_eval.csv` contains 16 questions with columns `question`, `expected_file`, `expected_fact`. Twelve are answerable and four have blank expected values. The keyword baseline extracts unique lowercase words using `re.findall(r"[a-z]+", text.lower())`, subtracts `mock_llm.STOP`, counts shared words against each full policy file and breaks ties alphabetically.
+
+| Metric | Actual | Reference |
+|---|---:|---:|
+| Semantic top-1 correct file | 12/12 (100%) | 12/12 |
+| Semantic top-3 correct file | 12/12 (100%) | 12/12 |
+| Keyword top-1 correct file | 9/12 (75%) | 9/12 |
+| Expected fact present in top-3 chunks | 12/12 | 12/12 |
+
+Meaning-based retrieval captures paraphrases such as top-up money and failed automatic payments even when their wording differs from the policy text. Keyword overlap misses these relationships and can rank an unrelated policy higher, as happened for three questions (a 25 percentage-point difference).
+
+| Question (short description) | Expected file | Top-1 similarity | Expected fact | Keyword top-1 file |
+|---|---|---:|---|---|
+| Deducted top-up money | recharge_and_refund_policy.txt | 0.636555 | 5 working days | cancellation_policy.txt |
+| Cash refund | recharge_and_refund_policy.txt | 0.574501 | 10 working days | recharge_and_refund_policy.txt |
+| Wrong subscriber ID | recharge_and_refund_policy.txt | 0.438548 | 24 hours | recharge_and_refund_policy.txt |
+| Failed automatic payment | recharge_and_refund_policy.txt | 0.453095 | twice | cancellation_policy.txt |
+| Cheaper pack | plan_change_policy.txt | 0.491950 | next billing cycle | retention_offers_policy.txt |
+| Extra channel packs | plan_change_policy.txt | 0.407243 | maximum of 3 | plan_change_policy.txt |
+| HD box cost | plan_change_policy.txt | 0.616881 | INR 250 | plan_change_policy.txt |
+| Long-term subscriber discount | retention_offers_policy.txt | 0.611945 | 15 percent | retention_offers_policy.txt |
+| Consecutive offers | retention_offers_policy.txt | 0.482157 | 180 days | retention_offers_policy.txt |
+| Freezing picture | technical_support_policy.txt | 0.333993 | 2 hours | technical_support_policy.txt |
+| Premium engineer visit | technical_support_policy.txt | 0.539771 | 24 hours | technical_support_policy.txt |
+| Box non-return fee | cancellation_policy.txt | 0.575731 | INR 1,000 | cancellation_policy.txt |
+
+For every answerable question the semantic top-1 source equals the expected file and the expected fact is present in the retrieved context and grounded answer.
+
+| Unanswerable question | Semantic top-1 source | Similarity | Keyword top-1 source |
+|---|---|---:|---|
+| Cricket World Cup winner | recharge_and_refund_policy.txt | 0.069392 | cancellation_policy.txt |
+| Paneer butter masala recipe | plan_change_policy.txt | -0.046615 | cancellation_policy.txt |
+| Student discount | retention_offers_policy.txt | 0.295445 | retention_offers_policy.txt |
+| International roaming on mobile app | plan_change_policy.txt | 0.303702 | cancellation_policy.txt |
+
+International roaming comes closest to being mistaken for an answerable question, with similarity 0.303702 to the plan change policy. It concerns a service feature, making it semantically closer to the policy domain despite the absence of the requested information.
+
+#### D4(d) Threshold calibration and grounded answers
+
+| Top-1 similarity statistic | Answerable | Unanswerable |
+|---|---:|---:|
+| Minimum | 0.333993 | -0.046615 |
+| Maximum | 0.636555 | 0.303702 |
+| Mean | 0.513531 | 0.155481 |
+
+The exact lowest answerable similarity was 0.33399319648742676 and the highest unanswerable similarity was 0.3037024736404419. Their midpoint is **0.3188478350639343**, with a separation gap of 0.030291 (approximately 0.015145 on either side). A different embedding build or unseen question could cross this narrow threshold. Calibration and reporting use the same 16 questions, so this result is not an independent estimate of generalization.
+
+`answer(question)` retrieves three chunks and returns the exact fallback `I don't have enough information to answer that.` with an empty source list when the best similarity is below the threshold, without calling the LLM. Otherwise the system prompt starts with `POLICY ASSISTANT` and instructs the model to use only the context. The human message uses `CONTEXT:` followed by three filename-tagged chunks separated by blank lines, then `QUESTION:` and the original question. The LangChain pipeline uses `ChatPromptTemplate | prompt_to_text | StrOutputParser()` and the D1 client. The ungrounded comparison uses `POLICY ASSISTANT. Answer the question.` without threshold or policy context.
+
+| Question (short description) | Grounded answer (actual fact and conditions) |
+|---|---|
+| Deducted top-up money | Returned to original payment method within 5 working days if debited but recharge fails. |
+| Cash refund | Paid to subscriber bank account after verification within 10 working days. |
+| Wrong subscriber ID | Transfer within 24 hours only if amount has not been used. |
+| Failed automatic payment | Retried twice, 24 hours apart, before suspension. |
+| Cheaper pack | Downgrade next billing cycle; only once every 90 days. |
+| Extra channel packs | Maximum of 3 add-on packs at a time. |
+| HD box cost | Swap free for Premium; INR 250 for other plans. |
+| Long-term subscriber discount | High risk, tenure at least 12 months: 15 percent on next three recharges. |
+| Consecutive offers | No new offer if one accepted in last 180 days. |
+| Freezing picture | Remote refresh attempted within 2 hours of call. |
+| Premium engineer visit | Within 48 hours if problem continues, or 24 hours for Premium and Premium Plus. |
+| Box non-return fee | Return within 15 days of closure or INR 1,000 charge. |
+| Cricket World Cup winner | I don't have enough information to answer that. |
+| Paneer butter masala recipe | I don't have enough information to answer that. |
+| Student discount | I don't have enough information to answer that. |
+| International roaming on mobile app | I don't have enough information to answer that. |
+
+All 12 answerable responses contained the expected fact and all four unanswerable responses returned the exact fallback. All 16 ungrounded responses were identical: `As of my last update, this is usually processed within 3 working days and the fee is typically INR 500.` This invented statement is not grounded in the supplied context and is not a real Tata Play policy. Grounded answer sources identify retrieved documents, not necessarily a verified citation for each individual claim.
+
+#### D4(e) Chunk-size experiment
+
+The collection was rebuilt with size 200 and overlap 30 using the same embedding function. The original threshold was retained, and all 12 answerable questions were evaluated again. Correctness checks use case-insensitive whitespace-normalized fact containment, allowing sentence fragments with stray line breaks.
+
+| Question (short description) | 200/30 top-1 similarity | Fact in top 3 | Grounded fact correct |
+|---|---:|---|---|
+| Deducted top-up money | 0.627476 | Yes | Yes |
+| Cash refund | 0.602214 | Yes | No |
+| Wrong subscriber ID | 0.488037 | Yes | Yes |
+| Failed automatic payment | 0.444253 | No | No |
+| Cheaper pack | 0.494806 | Yes | No |
+| Extra channel packs | 0.422160 | Yes | Yes |
+| HD box cost | 0.567098 | Yes | Yes |
+| Long-term subscriber discount | 0.546512 | Yes | No |
+| Consecutive offers | 0.529232 | Yes | Yes |
+| Freezing picture | 0.417208 | Yes | Yes |
+| Premium engineer visit | 0.581767 | Yes | Yes |
+| Box non-return fee | 0.596425 | Yes | Yes |
+
+| Metric | 400/60 | 200/30 |
+|---|---:|---:|
+| Total chunks | 13 | 25 |
+| Correct fact in top-3 chunks | 12/12 (100%) | 11/12 (91.67%) |
+| Correct grounded answer | 12/12 (100%) | 8/12 (66.67%) |
+
+Smaller chunks cut sentences and separate relevant conditions from the facts, reducing the context available to the model. Even when the expected fact is somewhere in the top three chunks, the model can select an incomplete or unrelated fragment instead; this explains the additional three answer failures beyond the one retrieval failure.
+
+The failed automatic-payment question returned the fallback despite passing the similarity threshold. The other three incorrect responses involved cash refund timing, downgrade timing and the loyalty discount. I retained 400/60 for the retention copilot because it recovered every expected fact with fewer chunks.
+
+#### API reliability and output verification
+
+| Metric | Main 400/60 experiment | 200/30 experiment |
+|---|---:|---:|
+| Successful model requests | 28 | 12 |
+| Rate-limited responses | 3 | 1 |
+| Recovered rate limits | 3 | 1 |
+| Total POST calls | 31 | 13 |
+| Length responses | 0 | 0 |
+| Last finish reason | stop | stop |
+
+The main experiment makes 12 grounded calls and 16 ungrounded calls; the four threshold-based refusals require no model call. All rate limits were recovered.
+
+Output: `outputs/rag_eval.csv` (16 records, seven columns).
+
+```text
+question,expected_file,top1_source,top1_similarity,hit_at_3,grounded_answer,ungrounded_answer
+```
+
+PowerShell verified file existence, row count and exact header. All eight terminal reference comparisons passed (top-1, top-3, keyword, 400/60 fact retrieval, 400/60 grounded answers, fallback, 200/30 fact retrieval and 200/30 grounded answers).
+
+#### Reproducibility and limitations
+
+Run `python policy_assistant.py` from the project root after generating data and installing requirements. During development, the initial file lacked its main execution guard; adding `if __name__ == "__main__": main()` resolved that issue. Windows Application Control then temporarily blocked `chromadb_rust_bindings.pyd` (Code Integrity event 3077). A subsequent standalone ChromaDB initialization and full execution succeeded without changing the required dependencies; a permanent resolution of the Windows policy issue has not been established. ChromaDB 1.5.9 and sentence-transformers 6.3.0 were installed, and `pip check` reported no broken requirements.
+
+These results are from synthetic policies and a deterministic mock, not a production LLM or a real Tata Play policy evaluation. Fact containment does not prove complete semantic correctness, and the narrow calibrated threshold should be independently evaluated before deployment. D4 reference checks passed; D5 remains to be completed.
+
