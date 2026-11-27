@@ -3807,3 +3807,363 @@ All C3 numerical reference checkpoints were satisfied.
 
 The tuned Ridge spend prediction pipeline will be reused in C4 to estimate next-cycle recharge amounts and calculate subscriber-level revenue at risk.
 
+### C4. Revenue at Risk
+
+#### Objective
+
+The objective of this task is to prioritise subscriber retention activities by considering both the probability of churn and the expected next-cycle recharge amount.
+
+A subscriber with a high probability of leaving may not necessarily represent the largest potential revenue loss. Combining churn probability with predicted spending allows the retention team to identify subscribers whose departure could have a greater financial impact.
+
+The implementation is available in `scripts/revenue_at_risk.py`.
+
+#### C4(a). Input Data Sources
+
+I combined the outputs generated in the previous parts of the project.
+
+| Input file | Records | Purpose |
+|---|---:|---|
+| data/clean/subscribers.csv | 2400 | Provides the numerical features required for spend prediction |
+| outputs/test_scores.csv | 480 | Provides subscriber-level churn probabilities and actual churn outcomes |
+| outputs/segments.csv | 2400 | Provides subscriber segment names |
+
+The datasets were joined using subscriber_id as the common identifier.
+
+The revenue-at-risk calculation was restricted to the 480 test subscribers from Part B.
+
+#### C4(b). Selected Spend Prediction Pipeline
+
+I reused the Ridge regression pipeline developed in C3.
+
+The pipeline consists of StandardScaler followed by Ridge regression.
+
+The best alpha was selected using five-fold cross-validation on the regression training dataset.
+
+| Configuration | Actual result |
+|---|---|
+| Spend prediction model | Ridge |
+| Preprocessing | StandardScaler |
+| Selected alpha | 0.01 |
+| Regression training records | 1508 |
+| Regression test records | 378 |
+| Mean cross-validated R-squared | 0.994115 |
+| Test R-squared | 0.992995 |
+| Test MAE (INR) | 20.156357 |
+| Test RMSE (INR) | 24.701032 |
+
+The Ridge model was reproduced using the same feature selection, training split and hyperparameter search implemented in C3.
+
+The selected alpha remained 0.01, confirming the consistency of the regression results.
+
+The Ridge model with alpha=30 from the coefficient stability experiment was not used for revenue-at-risk calculations.
+
+#### C4(c). Predict Next-Cycle Recharge
+
+I generated spend predictions for all 480 Part B test subscribers, including subscribers who actually churned.
+
+The seven regression input features were:
+
+- monthly_recharge_inr
+- tenure_months
+- hours_watched_per_week
+- hd_hours_per_week
+- sports_hours_per_week
+- channels_watched
+- support_calls_90d
+
+The actual next-cycle recharge amount and churn outcome were not used as regression input features.
+
+The predicted recharge represents an estimate of how much a subscriber would recharge if they remained subscribed.
+
+This makes it possible to estimate potential revenue exposure even for subscribers whose actual next-cycle recharge amount is unavailable because they churned.
+
+##### Scoring Population Verification
+
+| Checkpoint | Actual result |
+|---|---:|
+| Part B test subscribers | 480 |
+| Actual churners | 103 |
+| Actual retained subscribers | 377 |
+| Subscribers receiving spend predictions | 480 |
+| Part B test churn rate | 21.46% |
+
+All 480 subscribers received a spend prediction.
+
+#### C4(d). Calculate Revenue at Risk
+
+I calculated subscriber-level revenue at risk using the following formula:
+
+`revenue_at_risk_inr = churn_probability * predicted_next_recharge_inr`
+
+The churn probability was obtained from the selected Random Forest classification model developed in Part B.
+
+The predicted recharge amount was obtained from the tuned Ridge regression model developed in C3.
+
+The resulting value represents the estimated next-cycle recharge revenue exposed to subscriber churn under the assumptions of the two models.
+
+It is a prioritisation score rather than a guaranteed financial loss or guaranteed retention saving.
+
+##### Worked Example
+
+The highest-priority subscriber was TP00798.
+
+| Component | Value |
+|---|---:|
+| Subscriber ID | TP00798 |
+| Churn probability | 0.817617089 |
+| Predicted next-cycle recharge (INR) | 973.554847 |
+| Revenue at risk (INR) | 795.995081 |
+| Subscriber segment | Premium |
+
+The calculation was:
+
+`Revenue at risk = 0.817617089 * 973.554847`
+
+`Revenue at risk = approximately INR 795.995081`
+
+This subscriber had the highest estimated revenue at risk among the 480 scored subscribers.
+
+#### C4(e). Retention Priority Ranking
+
+I sorted all 480 subscribers by revenue_at_risk_inr in descending order and selected the highest 15 records.
+
+The ranking was calculated using full numerical precision rather than rounded display values.
+
+The actual churn outcome was not used to determine the ranking. It was included in the final output only to support retrospective evaluation.
+
+##### Top 15 Retention Priorities
+
+| Rank | subscriber_id | churn_probability | predicted_next_recharge_inr | revenue_at_risk_inr | segment_name | churned |
+|---:|---|---:|---:|---:|---|---:|
+| 1 | TP00798 | 0.817617 | 973.554847 | 795.995081 | Premium | 1 |
+| 2 | TP02346 | 0.727023 | 1012.064509 | 735.794623 | Premium | 1 |
+| 3 | TP02228 | 0.582773 | 1194.095738 | 695.887071 | Premium | 1 |
+| 4 | TP00923 | 0.531902 | 1298.758453 | 690.812431 | Premium | 1 |
+| 5 | TP00986 | 0.704551 | 908.657380 | 640.195030 | At-Risk | 1 |
+| 6 | TP00453 | 0.575806 | 1037.071781 | 597.151877 | At-Risk | 1 |
+| 7 | TP00061 | 0.688686 | 866.387163 | 596.668485 | At-Risk | 1 |
+| 8 | TP01620 | 0.653276 | 893.394469 | 583.632892 | At-Risk | 1 |
+| 9 | TP00188 | 0.657227 | 784.090183 | 515.325203 | Established | 1 |
+| 10 | TP02317 | 0.442878 | 1116.044798 | 494.271429 | Premium | 1 |
+| 11 | TP01548 | 0.366243 | 1320.746015 | 483.713757 | Premium | 0 |
+| 12 | TP01015 | 0.402137 | 1195.126443 | 480.604011 | Premium | 0 |
+| 13 | TP00834 | 0.651290 | 726.822378 | 473.372024 | At-Risk | 1 |
+| 14 | TP00447 | 0.443485 | 1059.248092 | 469.761113 | At-Risk | 0 |
+| 15 | TP02113 | 0.745417 | 621.592520 | 463.345670 | Established | 1 |
+
+The rank column is included in this README table for readability. The generated CSV contains only the six columns specified in the project requirements.
+
+All displayed numerical values are rounded to six decimal places. The underlying calculations and saved CSV retain greater numerical precision.
+
+#### C4(f). Total Revenue at Risk
+
+The total revenue at risk was calculated by summing the individual revenue-at-risk values for the highest-ranked 15 subscribers.
+
+`Total revenue at risk = sum(revenue_at_risk_inr for top 15 subscribers)`
+
+The actual result was:
+
+**Total top-15 revenue at risk = INR 8716.530696**
+
+Rounded to two decimal places, this is INR 8716.53.
+
+This amount represents the estimated next-cycle revenue exposure associated with the selected subscribers.
+
+It should not be interpreted as the actual realised revenue loss or the amount that a retention campaign would necessarily recover.
+
+#### C4(g). Retrospective Priority List Evaluation
+
+I examined the actual churn outcomes after constructing the priority list.
+
+| Metric | Actual result |
+|---|---:|
+| Total Part B test subscribers | 480 |
+| Actual churners in Part B test population | 103 |
+| Test population churn rate | 21.46% |
+| Priority list subscribers | 15 |
+| Actual churners in priority list | 12 |
+| Retained subscribers in priority list | 3 |
+| Observed priority list churn rate | 80.00% |
+
+The observed churn rate among the highest-priority subscribers was calculated as:
+
+`12 / 15 * 100 = 80.00%`
+
+The selected priority list therefore contained a substantially higher concentration of actual churners than the overall Part B test population.
+
+##### Reference Verification
+
+| Checkpoint | Reference or requirement | Actual | Result |
+|---|---|---|---|
+| Scored subscribers | 480 | 480 | Pass |
+| Priority list size | 15 | 15 | Pass |
+| Reference actual churners | 12 | 12 | Pass |
+| Minimum actual churners | At least 9 | 12 | Pass |
+| Minimum observed priority churn rate | 60% | 80% | Pass |
+
+The priority list contained three more actual churners than the minimum required count.
+
+It also matched the reference result of 12 actual churners for the Random Forest classification model.
+
+#### C4(h). Priority Subscribers by Segment
+
+I examined the distribution of subscriber segments within the top-15 retention priority list.
+
+| Segment | Priority subscribers | Percentage of priority list | Actual churners |
+|---|---:|---:|---:|
+| Premium | 7 | 46.67% | 5 |
+| At-Risk | 6 | 40.00% | 5 |
+| Established | 2 | 13.33% | 2 |
+| Budget | 0 | 0.00% | 0 |
+| Total | 15 | 100.00% | 12 |
+
+Although the Premium segment had the lowest overall observed churn rate in C2, it contributed the largest number of subscribers to the revenue-at-risk priority list.
+
+This is because revenue at risk considers individual churn probability together with predicted spending.
+
+Higher-value subscribers can represent substantial financial exposure even when their churn probability is lower than that of some other subscribers.
+
+The At-Risk segment also contributed six priority subscribers, supporting the importance of proactive onboarding and retention support for newer subscribers.
+
+The two Established subscribers demonstrate that retention priorities should not be determined solely by the segment name.
+
+#### Business Interpretation
+
+Ranking subscribers by churn probability alone would focus primarily on the likelihood of departure.
+
+Ranking by revenue at risk incorporates the expected financial value associated with each subscriber.
+
+This provides an additional perspective for allocating limited retention resources.
+
+The segment names help the retention team choose suitable actions after identifying the priority subscribers.
+
+For example, Premium subscribers may benefit from priority support, while newer At-Risk subscribers may benefit from proactive onboarding and assistance.
+
+The priority score does not establish whether a particular retention intervention will succeed or be cost-effective.
+
+#### C4(i). Generate the Retention Priority File
+
+I generated the required output file:
+
+`outputs/retention_priority.csv`
+
+The file contains exactly 15 records with the following six columns in the specified order.
+
+| Column | Description |
+|---|---|
+| subscriber_id | Unique subscriber identifier |
+| churn_probability | Predicted probability of subscriber churn |
+| predicted_next_recharge_inr | Next-cycle recharge predicted by the Ridge pipeline |
+| revenue_at_risk_inr | Product of churn probability and predicted recharge |
+| segment_name | Subscriber business segment from C2 |
+| churned | Actual churn outcome used for retrospective evaluation |
+
+The CSV was saved without the pandas index.
+
+The file is sorted by revenue at risk in descending order.
+
+##### Output File Verification
+
+| Checkpoint | Expected | Actual | Result |
+|---|---|---|---|
+| Output file exists | Yes | Yes | Pass |
+| Record count | 15 | 15 | Pass |
+| Number of columns | 6 | 6 | Pass |
+| Required column order | Correct | Correct | Pass |
+| Missing values | 0 | 0 | Pass |
+| Actual churners | At least 9 | 12 | Pass |
+
+I also checked the generated file using PowerShell to independently confirm its existence, record count, column names and number of actual churners.
+
+The independent churn count verification returned 12.
+
+The generated retention priority file will be used in Part D to support subscriber-specific recommendations and retention decisions.
+
+#### C4(j). Methodological Limitations
+
+This list is built from test-set subscribers whose outcomes are already known, so it illustrates the method and is not a forward-looking evaluation.
+
+The regression training split and the Part B churn prediction split were created separately according to the project requirements.
+
+The overlap between the regression training population and the Part B scoring population was measured as follows:
+
+| Population | Records |
+|---|---:|
+| Regression training population | 1508 |
+| Part B scoring population | 480 |
+| Overlapping subscriber records | 377 |
+
+Therefore, the combined revenue-at-risk analysis should not be treated as a fully independent holdout evaluation of the complete modelling workflow.
+
+The Ridge model was trained exclusively on retained subscribers. Its predictions for churned subscribers estimate their potential spending conditional on retention rather than directly observed future payments.
+
+The results are based on synthetic subscriber data and may not represent the behaviour of real Tata Play subscribers.
+
+A production implementation would require independently held-out or future subscriber data, calibrated churn probabilities, monitoring of spend prediction performance and evaluation of actual retention intervention outcomes.
+
+#### C4 Conclusion
+
+I successfully calculated revenue at risk for all 480 Part B test subscribers using the selected Random Forest churn probabilities and the tuned Ridge spend prediction pipeline.
+
+The Ridge model retained its cross-validation-selected alpha of 0.01.
+
+The highest-ranked 15 subscribers had a combined estimated revenue at risk of INR 8716.53.
+
+Twelve of the fifteen priority subscribers actually churned, giving an observed churn rate of 80%, compared with the Part B test population churn rate of 21.46%.
+
+The actual churner count matched the reference result and exceeded the minimum acceptance requirement of nine.
+
+The required retention_priority.csv file was generated and verified successfully.
+
+All C4 numerical and output file acceptance criteria were satisfied.
+
+### Part C Acceptance Criteria Summary
+
+| Task | Requirement | Actual result | Status |
+|---|---|---|---|
+| C1 | Evaluate K from 2 to 8 | Seven configurations evaluated | Pass |
+| C1 | Inertia and silhouette reference checks | All within tolerance | Pass |
+| C1 | Select K using multiple criteria | K=4 selected | Pass |
+| C2 | Profile and name all segments | Four business segments | Pass |
+| C2 | Identify Premium segment | Segment 2, 480 subscribers | Pass |
+| C2 | Identify At-Risk segment | Segment 3, 784 subscribers | Pass |
+| C2 | Manually assign new subscriber | At-Risk | Pass |
+| C2 | Manual distance matches reference | 0.152947186 | Pass |
+| C2 | Manual assignment agrees with predict | Yes | Pass |
+| C2 | Generate segments.csv | 2400 records | Pass |
+| C3 | Identify highly correlated feature pairs | Five pairs | Pass |
+| C3 | Train three regression models | Linear Regression, Ridge and Lasso | Pass |
+| C3 | Select Ridge alpha | 0.01 | Pass |
+| C3 | Select Lasso alpha | 0.1 | Pass |
+| C3 | Test R-squared reference | Approximately 0.993 for all models | Pass |
+| C3 | Identify exact zero Lasso coefficients | Three expected features | Pass |
+| C3 | Compare coefficient stability | Ridge SD 0.895522 versus Linear SD 1.945144 | Pass |
+| C4 | Score all Part B test subscribers | 480 | Pass |
+| C4 | Generate retention_priority.csv | 15 records | Pass |
+| C4 | Report top-15 revenue at risk | INR 8716.530696 | Pass |
+| C4 | At least nine actual churners | 12 | Pass |
+
+### Part C Conclusion
+
+Part C extended the subscriber churn analysis developed in Part B by incorporating customer segmentation, spend prediction and revenue-based retention prioritisation.
+
+K-means clustering identified four interpretable subscriber groups. The Premium segment had the highest average monthly recharge, while the At-Risk segment had the highest observed churn rate.
+
+The manual assignment of a new subscriber agreed with the fitted K-means prediction, demonstrating how subscriber segmentation can be applied to new records.
+
+The correlation analysis identified substantial collinearity among viewing-related features. Linear Regression, Ridge and Lasso achieved similar predictive performance, while Lasso eliminated three features and Ridge demonstrated greater coefficient stability.
+
+Combining churn probabilities with predicted recharge amounts produced a prioritised retention list containing 12 actual churners among the highest-ranked 15 subscribers.
+
+The total estimated revenue exposure for these subscribers was INR 8716.53.
+
+The two required output files were generated:
+
+| Output file | Records | Purpose |
+|---|---:|---|
+| outputs/segments.csv | 2400 | Subscriber segmentation |
+| outputs/retention_priority.csv | 15 | Revenue-based retention priorities |
+
+These outputs provide structured subscriber information for the support copilot implementation in Part D.
+
+All numerical and output file acceptance criteria for Part C were satisfied.
