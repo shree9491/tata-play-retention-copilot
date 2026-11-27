@@ -68,6 +68,7 @@ python llm_client.py
 python ticket_classifier.py
 python ticket_extractor.py
 python policy_assistant.py
+python copilot.py
 ```
 
 ## Part A - Data Foundation
@@ -4346,5 +4347,136 @@ PowerShell verified file existence, row count and exact header. All eight termin
 
 Run `python policy_assistant.py` from the project root after generating data and installing requirements. During development, the initial file lacked its main execution guard; adding `if __name__ == "__main__": main()` resolved that issue. Windows Application Control then temporarily blocked `chromadb_rust_bindings.pyd` (Code Integrity event 3077). A subsequent standalone ChromaDB initialization and full execution succeeded without changing the required dependencies; a permanent resolution of the Windows policy issue has not been established. ChromaDB 1.5.9 and sentence-transformers 6.3.0 were installed, and `pip check` reported no broken requirements.
 
-These results are from synthetic policies and a deterministic mock, not a production LLM or a real Tata Play policy evaluation. Fact containment does not prove complete semantic correctness, and the narrow calibrated threshold should be independently evaluated before deployment. D4 reference checks passed; D5 remains to be completed.
+These results are from synthetic policies and a deterministic mock, not a production LLM or a real Tata Play policy evaluation. Fact containment does not prove complete semantic correctness, and the narrow calibrated threshold should be independently evaluated before deployment. D4 reference checks passed; D5 integration is documented below.
 
+### D5. Integrated Retention Copilot
+
+#### Integration and shared features
+
+`copilot.py` exposes `build_brief(subscriber_id)` and processes the 15 subscribers from `outputs/retention_priority.csv` in their revenue-at-risk order. The shared `scripts/churn_features.py` function `build_modelling_table()` now accepts an optional SQLite connection, while retaining its original CSV default for Part B. The original trained pipeline in `outputs/churn_model.joblib` is loaded, not retrained. The same six-month window (2025-10-01 through 2026-03-31 inclusive), 16 predictor columns, missing-value treatment and split seed are preserved. SQL independently obtains tenure and failed recharge count using a left join and zero for missing counts; the shared feature builder derives successful and failed recharge counts and recency from recharge history. Missing SQLite `None` values are converted to `NaN` before scoring. Subscriber segment is read from `outputs/segments.csv` and checked against the priority file.
+
+| Verification | Actual result |
+|---|---:|
+| Modelling table shape | (2400, 20) |
+| Successful recharges | 11442 |
+| Failed recharges | 1422 |
+| Missing recency | 76 |
+| Missing success and failure counts | 0 each |
+| Train / validation / test rows | 1440 / 480 / 480 |
+| Train / validation / test churners | 308 / 103 / 103 |
+| Matching SQLite and CSV feature rows | 2400 |
+| Matching saved test membership | 480 |
+| Matching saved test probabilities to four decimals | 480 |
+| Maximum absolute test probability difference | 0.0 |
+| Matching priority probabilities to four decimals | 15 |
+
+Risk bands are High for probability >= 0.40, Medium for probability >= 0.20 and < 0.40, and Low otherwise. These bands are separate from the Part B classification threshold of 0.30.
+
+#### Policy retrieval and validation
+
+The D4 retrieval implementation uses the 400-character chunks with 60-character overlap and retrieves three chunks with this query:
+
+```text
+retention offer for a {risk_band} risk subscriber with {tenure_months} months tenure and {n_failed} failed recharges
+```
+
+The system prompt starts with `RETENTION BRIEF`, requires one JSON object only and restricts the answer to the policy context. The user prompt contains `FACTS:` followed by subscriber ID, risk band, integer tenure and failed-recharge counts, and segment; a blank line precedes `POLICY CONTEXT:` and the three retrieved chunks, each labelled with its filename in square brackets.
+
+The LangChain prompt-to-client-to-parser pipeline uses a Pydantic `RetentionBrief` schema:
+
+| Field | Type |
+|---|---|
+| subscriber_id | str |
+| risk_band | Literal[High, Medium, Low] |
+| recommended_action | str |
+| policy_source | str |
+
+On a parser or consistency failure, the actual previous reply and a `VALIDATION ERROR:` message are appended to the history. A maximum of two validation retries is allowed before manual review. HTTP 429 retries are handled separately by the D1 client. The returned ID and band must match the facts; the source must exist, be retrieved, and equal `retention_offers_policy.txt`. The action must match the policy rule below, evaluated in order.
+
+| Condition | Required action | Actual count |
+|---|---|---:|
+| High and failed recharges >= 3 | Offer an auto-renew setup call and a 7 day grace extension. | 4 |
+| Otherwise High and tenure >= 12 months | Offer a loyalty discount of 15 percent on the next three recharges. | 4 |
+| Otherwise High | Offer a free add-on pack for 2 months. | 6 |
+| Medium or Low | No retention offer applies; keep monitoring the account. | 1 |
+
+#### Actual results for all priority subscribers
+
+| Subscriber | Churn probability | Risk band | Tenure (months) | Failed recharges | Segment | Action |
+|---|---:|---|---:|---:|---|---|
+| TP00798 | 0.817617 | High | 13 | 3 | Premium | Auto-renew and grace extension |
+| TP02346 | 0.727023 | High | 52 | 4 | Premium | Auto-renew and grace extension |
+| TP02228 | 0.582773 | High | 22 | 1 | Premium | 15% discount |
+| TP00923 | 0.531902 | High | 46 | 1 | Premium | 15% discount |
+| TP00986 | 0.704551 | High | 0 | 0 | At-Risk | Free add-on |
+| TP00453 | 0.575806 | High | 6 | 1 | At-Risk | Free add-on |
+| TP00061 | 0.688686 | High | 0 | 0 | At-Risk | Free add-on |
+| TP01620 | 0.653276 | High | 5 | 1 | At-Risk | Free add-on |
+| TP00188 | 0.657227 | High | 38 | 3 | Established | Auto-renew and grace extension |
+| TP02317 | 0.442878 | High | 34 | 2 | Premium | 15% discount |
+| TP01548 | 0.366243 | Medium | 34 | 2 | Premium | Monitor |
+| TP01015 | 0.402137 | High | 16 | 2 | Premium | 15% discount |
+| TP00834 | 0.651290 | High | 10 | 2 | At-Risk | Free add-on |
+| TP00447 | 0.443485 | High | 1 | 0 | At-Risk | Free add-on |
+| TP02113 | 0.745417 | High | 50 | 3 | Established | Auto-renew and grace extension |
+
+| Risk band | Count |
+|---|---:|
+| High | 14 |
+| Medium | 1 |
+| Low | 0 |
+| Total | 15 |
+
+All 15 briefs were valid on their first attempt, with zero manual reviews and 15 correct policy sources. All rescored probabilities matched the saved values to four decimals. The illustrative reference has 13 High and 2 Medium subscribers; this run has 14 High and 1 Medium because TP01015 has probability 0.40213653840526403, above the 0.40 cutoff. The observed counts follow the actual model and policy rule rather than forcing the illustrative counts.
+
+| API / output check | Actual |
+|---|---:|
+| Successful LLM requests | 15 |
+| Validation retries | 0 |
+| HTTP 429 responses recovered | 1 |
+| Total POST requests | 16 |
+| Truncated responses | 0 |
+| JSONL records | 15 |
+| Valid briefs | 15 |
+| Manual review | 0 |
+
+Output: `outputs/retention_briefs.jsonl`, one line per priority subscriber, containing the facts, status, attempts and validated brief. Example (first actual record):
+
+```json
+{
+  "facts": {
+    "subscriber_id": "TP00798",
+    "churn_probability": 0.8176170892177579,
+    "rescored_probability": 0.8176170892177579,
+    "risk_band": "High",
+    "tenure_months": 13,
+    "failed_recharges_6m": 3,
+    "segment": "Premium"
+  },
+  "status": "valid",
+  "attempts": 1,
+  "brief": {
+    "subscriber_id": "TP00798",
+    "risk_band": "High",
+    "recommended_action": "Offer an auto-renew setup call and a 7 day grace extension.",
+    "policy_source": "retention_offers_policy.txt"
+  }
+}
+```
+
+Run `python copilot.py` after the previous reproduction commands. Both updated Python files compiled successfully, and all D5 consistency and policy checks passed in mock mode. The run emitted nonfatal pandas deprecation warnings for `set_index(verify_integrity=True)` and an unauthenticated Hugging Face warning; neither affected the results. The embedding model was already cached from D4. A clean environment may need an initial internet download of the pretrained embedding model; no hosted LLM key is required in mock mode.
+
+## Limitations and Next Steps
+
+1. **Synthetic data and policies:** the generated subscribers, recharges, ticket text and policies are not real Tata Play records. Validate with authorized real data and current policies before operational use.
+2. **Single time window:** the March 2026 snapshot and April churn outcome do not establish stability over time. Evaluate with multiple chronological snapshots and monitor drift.
+3. **Deterministic mock LLM:** the measured classification, extraction, policy and brief performance is specific to the supplied mock. A real model would require independent testing, privacy safeguards, and cost and latency assessment.
+4. **Retrospective priority ranking:** the top 15 are drawn from the Part B test population, with observed churn used for evaluation. This is not a prospective campaign or a causal estimate of retention uplift. Evaluate on a new untouched population and use controlled experiments to measure actual offer effectiveness.
+5. **Narrow retrieval threshold margin:** the 0.030291 similarity separation was measured on the same 16 questions used for calibration. Validate on independent and adversarial questions, including near-policy but unsupported requests.
+6. **Schema and policy limitations:** valid JSON and matching rule text do not establish general semantic correctness or complete offer eligibility. For example, the mock policy also restricts repeat offers within 180 days, but the brief facts do not include past offer acceptance. Check eligibility history and require human approval before contacting customers or granting offers.
+7. **Environment reproducibility:** Windows Application Control intermittently blocked compiled dependencies; subsequent runs succeeded, but a permanent resolution was not established. Use an approved environment and verify a fresh clone. The pandas deprecation warning should be addressed in future maintenance by explicitly checking index uniqueness.
+8. **Business assumptions:** the fixed INR 1200 and INR 300 error costs and predicted revenue at risk are modelling assumptions, not measured campaign profit. Re-estimate costs and customer responses using validated operational evidence.
+
+## Project Conclusion
+
+Parts A through D have been executed locally and the documented numerical and consistency checks passed or matched the allowed reference variation. The integrated prototype combines cleaned data, SQL, a saved churn pipeline, segmentation, revenue-at-risk prioritization, structured support extraction, semantic policy retrieval and validated retention recommendations. The final local execution is not an official grade or proof of production readiness. A clean-clone reproduction audit and public repository submission remain to be verified.
