@@ -66,6 +66,7 @@ python scripts/revenue_at_risk.py
 $env:LLM_MODE = "mock"
 python llm_client.py
 python ticket_classifier.py
+python ticket_extractor.py
 ```
 
 ## Part A - Data Foundation
@@ -4061,4 +4062,133 @@ PowerShell independently confirmed the file existence, row count, header and fou
 
 These results describe a synthetic dataset and a deterministic mock, not real customer support accuracy. A production classifier would need representative data, independent evaluation and a fallback for ambiguous requests.
 
-Strong zero-shot prompting produced valid labels for all 146 readable tickets and correctly classified 123. Few-shot prompting increased the correct count to 142 while preserving exact-label compliance. All D2 numerical reference checks passed, and the required CSV was generated. D3, D4 and D5 remain to be implemented.
+Strong zero-shot prompting produced valid labels for all 146 readable tickets and correctly classified 123. Few-shot prompting increased the correct count to 142 while preserving exact-label compliance. All D2 numerical reference checks passed, and the required CSV was generated. D3 extends this work with structured extraction.
+### D3. Validated Structured Extraction
+
+#### Objective and schema
+
+I implemented `ticket_extractor.py` to turn unstructured support tickets into validated records using the D1 client, LangChain Core and Pydantic v2. Unlike D2, all 150 tickets were processed in their original file order, including the four unreadable tickets.
+
+```python
+class TicketRecord(BaseModel):
+    subscriber_id: Optional[str]
+    category: Literal['billing', 'signal', 'plan_change', 'cancellation', 'other']
+    urgency: int = Field(ge=1, le=5)
+    wants_refund: bool
+```
+
+The subscriber ID field is required in the record but may contain null when no identifier is present in the ticket. The category is restricted to five permitted values, urgency must be an integer between 1 and 5, and wants_refund is a Boolean.
+
+#### D3(a). Hand-written validation examples
+
+I used `TicketRecord.model_validate()` to test compatible type conversion and invalid values without making API requests. The actual results were:
+
+| Input | Result | Error field | Error type |
+|---|---|---|---|
+| urgency="3" | Converted to integer 3 | None | None |
+| urgency=9 | Rejected | urgency | less_than_equal |
+| category="refund" | Rejected | category | literal_error |
+
+Pydantic converts compatible input types but rejects values that violate the schema. A refund request is represented by the wants_refund field, not by adding a new category.
+
+#### D3(b). Prompt and output parser
+
+I created `PydanticOutputParser(pydantic_object=TicketRecord)` and inserted its generated format instructions into the system prompt using `prompt.partial(format_instructions=parser.get_format_instructions())`.
+
+The system prompt starts with:
+
+```text
+TICKET EXTRACTOR. Extract the support ticket fields. Return one JSON object only. Use null for an unknown subscriber ID.
+```
+
+The generated format instructions follow this text. The human message is exactly the original ticket text, including any subscriber ID embedded in it. The separate subscriber_id column in the input CSV is not supplied to the model.
+
+The chain is `prompt | generate | parser`. The generate function calls the existing `prompt_to_text()` adapter and captures the raw reply before the Pydantic parser runs. A MessagesPlaceholder holds validation retry history while leaving the initial human message unchanged.
+
+#### D3(c). Validation retries and failure handling
+
+I reset both mock and client counters before processing the dataset. When the parser raises OutputParserException, the script retains the invalid response as an assistant message and appends a human message beginning `VALIDATION ERROR:` followed by the parser error. The original ticket remains in the prompt on each retry.
+
+Each ticket has at most three extraction attempts: one initial request and up to two validation retries. If all attempts fail, the script saves a manual_review record with a null record value and continues processing the remaining tickets. The HTTP 429 retries handled by D1 are independent of these validation retries.
+
+First-attempt failures are inspected using `json.loads()` and Pydantic validation to distinguish malformed JSON from valid JSON with invalid field values.
+
+#### D3(d). Actual extraction results
+
+| Metric | Reference | Actual | Result |
+|---|---:|---:|---|
+| Tickets processed | 150 | 150 | Pass |
+| Valid on first attempt | 118 | 118 | Pass |
+| Valid after one retry | 28 | 28 | Pass |
+| Valid after two retries | 0 | 0 | Pass |
+| Manual review | 4 | 4 | Pass |
+| First-attempt failures | 32 | 32 | Pass |
+| Total valid records | 146 | 146 | Pass |
+| Refund requests among valid records | 31 | 31 | Pass |
+| Null subscriber IDs among valid records | 75 | 75 | Pass |
+| Recovered rate limits | 23 | 23 | Pass |
+| Successful API extraction requests | 186 | 186 | Pass |
+| Total POST calls | 209 | 209 | Pass |
+
+Initial extraction success was 118/150 = 78.67%. Final extraction success was 146/150 = 97.33%, an increase of 18.67 percentage points using unrounded values. Validation retries recovered 28/32 = 87.50% of initial failures.
+
+The 186 successful API responses comprise 150 initial requests, 32 first retries and 4 second retries. Including 23 recovered HTTP 429 responses gives 209 POST attempts. A successful HTTP response does not necessarily contain a valid extraction.
+
+##### First-attempt failure breakdown
+
+| Failure group | Specific failure | Count |
+|---|---|---:|
+| Invalid JSON | Chatty prose with malformed JSON | 12 |
+| Invalid JSON | Unreadable tickets | 4 |
+| Schema violation | Urgency outside allowed range | 6 |
+| Schema violation | Category outside permitted literals | 10 |
+| Total | | 32 |
+
+Malformed JSON accounts for 16 failures and schema violations account for another 16, each representing 50% of first-attempt failures. The 28 readable failures were recovered on the first retry; the four unreadable tickets remained invalid.
+
+##### Manual review cases
+
+| Ticket ID | Status | Attempts | Record |
+|---|---|---:|---|
+| T0018 | manual_review | 3 | null |
+| T0059 | manual_review | 3 | null |
+| T0104 | manual_review | 3 | null |
+| T0141 | manual_review | 3 | null |
+
+The script verifies that these IDs correspond exactly to the unreadable tickets. In production I would send these cases to a human support agent, who could request clarification from the customer, instead of inventing fields or retrying indefinitely.
+
+#### D3(e). JSONL output and verification
+
+The required output is `outputs/ticket_extractions.jsonl`, containing one JSON object per original ticket. Each object has ticket_id, status, attempts and record fields. Valid records are serialised using `model_dump_json()` and embedded as JSON objects; manual review records contain JSON null.
+
+Actual first two output records:
+
+```json
+{"ticket_id": "T0001", "status": "valid", "attempts": 1, "record": {"subscriber_id": "TP02169", "category": "cancellation", "urgency": 5, "wants_refund": false}}
+{"ticket_id": "T0002", "status": "valid", "attempts": 1, "record": {"subscriber_id": "TP01419", "category": "billing", "urgency": 5, "wants_refund": true}}
+```
+
+Actual first manual review record:
+
+```json
+{"ticket_id": "T0018", "status": "manual_review", "attempts": 3, "record": null}
+```
+
+| Output check | Actual result |
+|---|---|
+| File exists | Yes |
+| JSONL lines | 150 |
+| Valid records | 146 |
+| Manual review records | 4 |
+| Original ticket order preserved | Pass |
+| Saved records match generated records | Pass |
+| Valid records revalidated against TicketRecord | Pass |
+| Manual review records have three attempts and null record | Pass |
+
+PowerShell independently confirmed the file existence, line count, first two records and status distribution. The script finished with `All D3 reference checks passed.`
+
+#### D3 Limitations and Conclusion
+
+The deterministic mock corrects its predefined errors when it receives validation feedback. A real model may continue producing invalid responses, or return syntactically valid records with incorrect semantic content. Schema validation therefore does not establish that every extracted category, urgency or refund flag is factually correct.
+
+The bounded retry strategy recovered 28 initial failures and produced 146 valid records from 150 tickets, while routing four unreadable tickets for manual review. All numerical reference checks matched exactly. The same validation and retry principles will be reused for retention briefs in D5. D4 and D5 remain to be implemented.
